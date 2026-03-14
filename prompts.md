@@ -159,6 +159,19 @@ if owner I'm able to add new concepts, relationships, or delete them from the li
 P3: 
 in list details, when adding a relationship, it must also add relationship source and dest nodes if not in in list already
 
+# node list generation
+
+a users have an openAiApiKey field in which they can store their openai api keys
+openai or other llm services are used to intelligently generate list of concepts, for example:
+  * users are able to view/edit their openAiApiKey
+  * user can generate a new list "rare-earth-minerals by using  an ai prompt "display a list of the 20 most used rare-earth minerals" with text and descriptions"
+  * the lists have a metadata field that will stores the generation mechanism: for example:  llm: openai, prompt: $PROMPT (jsonb)
+  * implement a openai list generation tool that calls a prompt like that and formats to json response Array<{name: string, description: string}>
+    * the tool then parses response and generate list nodes accordintly
+    * list-generation-tools will be stored as code - not in db - example tool: name: openai-concept-generation-tool-1 
+    * tool name: openai-concept-generation-tool-1  reveives a prompt like "display a list of the 20 most used rare-earth minerals" and returns Array<{name: string, description: string}>
+  * there's an POST /action/$actionName endpoint , the body is the user's prompt entered
+ * UI: The +add list button have the option of using the list-generation-tool openai-list, in that case opens a modal asking for the prompt, executes the tool. It executes POST /actions/openai-concept-generation-tool-1 
 
 
 

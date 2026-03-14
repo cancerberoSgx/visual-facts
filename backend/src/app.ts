@@ -7,6 +7,7 @@ import adminRoutes from './routes/adminRoutes';
 import spacesRoutes from './routes/spacesRoutes';
 import conceptsRoutes from './routes/conceptsRoutes';
 import listsRoutes from './routes/listsRoutes';
+import actionsRoutes from './routes/actionsRoutes';
 
 export const app = express();
 
@@ -19,6 +20,7 @@ app.use('/api', adminRoutes);
 app.use('/api', spacesRoutes);
 app.use('/api', conceptsRoutes);
 app.use('/api', listsRoutes);
+app.use('/api', actionsRoutes);
 
 const apidocsPath = path.join(__dirname, '..', 'public', 'apidocs.html');
 app.get('/apidocs', (req, res) => {

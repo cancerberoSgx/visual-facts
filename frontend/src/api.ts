@@ -11,6 +11,7 @@ export interface Me {
   id: number;
   email: string;
   role: string;
+  openai_api_key: string | null;
 }
 
 function authHeaders(token: string) {
@@ -35,6 +36,14 @@ export function register(email: string, password: string) {
 
 export function getMe(token: string) {
   return request<Me>('/me', { headers: authHeaders(token) });
+}
+
+export function updateApiKey(token: string, apiKey: string) {
+  return request<{ message: string }>('/me/apikey', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ apiKey }),
+  });
 }
 
 export function changePassword(token: string, currentPassword: string, newPassword: string) {
@@ -379,5 +388,20 @@ export function removeEdgeFromList(token: string, spaceId: number, listId: numbe
     headers: authHeaders(token),
   }).then((res) => {
     if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+
+export interface GenerateListResult {
+  list: List;
+  count: number;
+}
+
+export function generateListWithAI(token: string, spaceId: number, listName: string, prompt: string) {
+  return request<GenerateListResult>('/actions/openai-concept-generation-tool-1', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ spaceId, listName, prompt }),
   });
 }

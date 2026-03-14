@@ -13,10 +13,11 @@ export async function login(email: string, password: string): Promise<string> {
   return signToken({ userId: user.id, email: user.email, role: user.role as UserRole });
 }
 
-export async function getMe(userId: number): Promise<{ id: number; email: string; role: string }> {
+export async function getMe(userId: number): Promise<{ id: number; email: string; role: string; openai_api_key: string | null }> {
   const user = await usersRepo.getUserById(userId);
   if (!user) throw new AppError(404, 'User not found');
-  return { id: user.id, email: user.email, role: user.role };
+  const openai_api_key = await usersRepo.getOpenAIKey(userId);
+  return { id: user.id, email: user.email, role: user.role, openai_api_key };
 }
 
 export async function changePassword(userId: number, currentPassword: string, newPassword: string): Promise<void> {

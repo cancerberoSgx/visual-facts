@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireRole, JwtPayload } from '../auth';
 import { AppError } from '../errors';
 import { getMe, changePassword, deleteAccount } from '../services/authService';
+import { setOpenAIKey } from '../repositories/usersRepository';
 
 const router = Router();
 
@@ -41,6 +42,19 @@ router.put('/me/password', requireRole(), async (req: Request, res: Response): P
   } catch (err) {
     handleError(res, err);
   }
+});
+
+router.put('/me/apikey', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const { apiKey } = req.body;
+  // apiKey may be empty string to clear it
+  if (apiKey !== undefined && typeof apiKey !== 'string') {
+    res.status(400).json({ error: 'apiKey must be a string' }); return;
+  }
+  try {
+    await setOpenAIKey(user.userId, apiKey?.trim() || null);
+    res.json({ message: 'API key updated' });
+  } catch (err) { handleError(res, err); }
 });
 
 router.delete('/me', requireRole(), async (req: Request, res: Response): Promise<void> => {

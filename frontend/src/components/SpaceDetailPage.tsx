@@ -457,6 +457,13 @@ function ListsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   const [editId, setEditId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
 
+  // AI generation modal
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiListName, setAiListName] = useState('');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiError, setAiError] = useState('');
+
   useEffect(() => {
     api.getLists(token, spaceId)
       .then(setLists)
@@ -481,6 +488,22 @@ function ListsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to delete list'); }
   }
 
+  async function handleGenerateWithAI(e: React.FormEvent) {
+    e.preventDefault();
+    if (!aiListName.trim() || !aiPrompt.trim()) return;
+    setAiRunning(true);
+    setAiError('');
+    try {
+      const { list } = await api.generateListWithAI(token, spaceId, aiListName.trim(), aiPrompt.trim());
+      setLists((prev) => [list, ...prev]);
+      setAiModalOpen(false);
+      setAiListName('');
+      setAiPrompt('');
+      navigate(`/spaces/${spaceId}/lists/${list.id}`);
+    } catch (e: unknown) { setAiError(e instanceof Error ? e.message : 'Generation failed'); }
+    finally { setAiRunning(false); }
+  }
+
   async function commitEdit(id: number) {
     if (!editName.trim()) return;
     try {
@@ -495,15 +518,76 @@ function ListsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   return (
     <div className="flex flex-col gap-4">
       {canWrite && (
-        <form onSubmit={handleCreate} className="flex gap-2 items-center">
-          <input
-            className="input input-bordered input-sm flex-1"
-            placeholder="New list name…"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary btn-sm gap-1"><Plus size={15} /> Add</button>
-        </form>
+        <div className="flex flex-col gap-2">
+          <form onSubmit={handleCreate} className="flex gap-2 items-center">
+            <input
+              className="input input-bordered input-sm flex-1"
+              placeholder="New list name…"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm gap-1"><Plus size={15} /> Add</button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm gap-1"
+              onClick={() => setAiModalOpen(true)}
+            >
+              ✦ Generate with AI
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* AI generation modal */}
+      {aiModalOpen && (
+        <dialog className="modal modal-open">
+          <div className="modal-box flex flex-col gap-4">
+            <h3 className="font-bold text-lg">Generate list with AI</h3>
+            <form onSubmit={handleGenerateWithAI} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-sm font-medium">List name</span>
+                <input
+                  autoFocus
+                  className="input input-bordered input-sm"
+                  placeholder="e.g. rare-earth-minerals"
+                  value={aiListName}
+                  onChange={(e) => setAiListName(e.target.value)}
+                  disabled={aiRunning}
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-sm font-medium">Prompt</span>
+                <textarea
+                  className="textarea textarea-bordered textarea-sm"
+                  rows={3}
+                  placeholder="e.g. List the 20 most used rare-earth minerals with a short description of each"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  disabled={aiRunning}
+                />
+              </label>
+              {aiError && <p className="text-error text-sm">{aiError}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => { setAiModalOpen(false); setAiError(''); }}
+                  disabled={aiRunning}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-secondary btn-sm gap-1"
+                  disabled={aiRunning || !aiListName.trim() || !aiPrompt.trim()}
+                >
+                  {aiRunning ? <span className="loading loading-spinner loading-xs" /> : '✦ Generate'}
+                </button>
+              </div>
+            </form>
+          </div>
+          <div className="modal-backdrop" onClick={() => { if (!aiRunning) { setAiModalOpen(false); setAiError(''); } }} />
+        </dialog>
       )}
 
       {error && <div className="alert alert-error flex justify-between"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}

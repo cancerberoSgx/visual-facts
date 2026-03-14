@@ -5,6 +5,7 @@ export interface List {
   id: number;
   name: string;
   author_id: number | null;
+  meta: Record<string, unknown>;
   created_at: string;
 }
 
@@ -32,13 +33,18 @@ export async function getListInSpace(listId: number, spaceId: number): Promise<L
 }
 
 /** Create a list and attach it to a space in one transaction */
-export async function createList(spaceId: number, authorId: number, name: string): Promise<List> {
+export async function createList(
+  spaceId: number,
+  authorId: number,
+  name: string,
+  meta: Record<string, unknown> = {},
+): Promise<List> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     const { rows: [list] } = await client.query<List>(
-      'INSERT INTO lists (name, author_id) VALUES ($1, $2) RETURNING *',
-      [name, authorId],
+      'INSERT INTO lists (name, author_id, meta) VALUES ($1, $2, $3) RETURNING *',
+      [name, authorId, JSON.stringify(meta)],
     );
     await client.query(
       'INSERT INTO space_lists (space_id, list_id) VALUES ($1, $2)',

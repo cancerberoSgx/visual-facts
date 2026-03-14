@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  getMe, changePassword, deleteAccount,
+  getMe, changePassword, deleteAccount, updateApiKey,
   adminGetUser, adminSetPassword, adminDeleteUser, adminSetUserRole,
   Me,
 } from '../api';
@@ -28,6 +28,13 @@ export default function AccountPage() {
   const [pwError, setPwError] = useState('');
   const [pwOk, setPwOk] = useState(false);
 
+  // OpenAI API key
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiKeyLoaded, setApiKeyLoaded] = useState(false);
+  const [apiKeySaving, setApiKeySaving] = useState(false);
+  const [apiKeyOk, setApiKeyOk] = useState(false);
+  const [apiKeyError, setApiKeyError] = useState('');
+
   // Delete account
   const [showDelete, setShowDelete] = useState(false);
   const [deletePw, setDeletePw] = useState('');
@@ -41,7 +48,13 @@ export default function AccountPage() {
   useEffect(() => {
     const load = isAdmin ? adminGetUser(token, targetId!) : getMe(token);
     load
-      .then(setMe)
+      .then((data) => {
+        setMe(data);
+        if (!isAdmin) {
+          setApiKeyInput(data.openai_api_key ?? '');
+          setApiKeyLoaded(true);
+        }
+      })
       .catch((err) => {
         if (!isAdmin && (err.message === 'Unauthorized' || err.message === 'Invalid or expired token')) {
           clearToken();
@@ -88,6 +101,17 @@ export default function AccountPage() {
       .then(() => setMe({ ...me, role }))
       .catch((err) => setRoleError(err.message))
       .finally(() => setRoleUpdating(false));
+  }
+
+  function handleSaveApiKey(e: React.FormEvent) {
+    e.preventDefault();
+    setApiKeySaving(true);
+    setApiKeyOk(false);
+    setApiKeyError('');
+    updateApiKey(token, apiKeyInput.trim())
+      .then(() => setApiKeyOk(true))
+      .catch((err: Error) => setApiKeyError(err.message))
+      .finally(() => setApiKeySaving(false));
   }
 
   if (loadError) {
@@ -151,6 +175,40 @@ export default function AccountPage() {
             )}
           </div>
         </div>
+
+        {/* OpenAI API key (own account only) */}
+        {!isAdmin && apiKeyLoaded && (
+          <div className="card bg-base-100 shadow">
+            <div className="card-body gap-4">
+              <h2 className="card-title text-base">OpenAI API key</h2>
+              <p className="text-sm text-base-content/60">
+                Used for AI-assisted list generation. Your key is stored securely and never shared.
+              </p>
+              <form onSubmit={handleSaveApiKey} className="flex flex-col gap-3">
+                <input
+                  type="password"
+                  className="input input-bordered w-full font-mono text-sm"
+                  placeholder="sk-..."
+                  value={apiKeyInput}
+                  onChange={(e) => { setApiKeyInput(e.target.value); setApiKeyOk(false); }}
+                  disabled={apiKeySaving}
+                  autoComplete="off"
+                />
+                {apiKeyError && <p className="text-error text-sm">{apiKeyError}</p>}
+                {apiKeyOk && <p className="text-success text-sm">API key saved.</p>}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={apiKeySaving}
+                  >
+                    {apiKeySaving ? <span className="loading loading-spinner loading-xs" /> : 'Save key'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Change password */}
         <div className="card bg-base-100 shadow">
