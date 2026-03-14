@@ -8,7 +8,6 @@ const router = Router();
 type AuthRequest = Request & { user: JwtPayload };
 
 const LIMIT = 20;
-const VALID_TYPES = ['node', 'relationship'];
 
 function handleError(res: Response, err: unknown): void {
   console.error(err);
@@ -35,8 +34,7 @@ router.get('/spaces/:spaceId/concepts', requireRole(), async (req: Request, res:
     if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
     if (!access.canRead) { res.status(403).json({ error: 'Forbidden' }); return; }
     const q = req.query.q ? String(req.query.q) : undefined;
-    const type = req.query.type ? String(req.query.type) : undefined;
-    res.json(await repo.listConcepts(spaceId, { ...pageParams(req.query as Record<string, unknown>), q, type }));
+    res.json(await repo.listConcepts(spaceId, { ...pageParams(req.query as Record<string, unknown>), q }));
   } catch (err) { handleError(res, err); }
 });
 
@@ -44,19 +42,16 @@ router.get('/spaces/:spaceId/concepts', requireRole(), async (req: Request, res:
 router.post('/spaces/:spaceId/concepts', requireRole(), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user;
   const spaceId = Number(req.params.spaceId);
-  const { name, type = 'node', meta = {} } = req.body;
+  const { name, meta = {} } = req.body;
 
   if (!name || typeof name !== 'string' || !name.trim()) {
     res.status(400).json({ error: 'name is required' }); return;
-  }
-  if (!VALID_TYPES.includes(type)) {
-    res.status(400).json({ error: 'type must be node or relationship' }); return;
   }
   try {
     const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
     if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
     if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
-    res.status(201).json(await repo.createConcept(spaceId, user.userId, name.trim(), type, meta));
+    res.status(201).json(await repo.createConcept(spaceId, user.userId, name.trim(), meta));
   } catch (err) { handleError(res, err); }
 });
 

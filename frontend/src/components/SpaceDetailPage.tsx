@@ -162,11 +162,9 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
   const [order, setOrder] = useState<'asc' | 'desc'>('desc');
   const [qInput, setQInput] = useState('');
   const [q, setQ] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
 
   // add form
   const [newName, setNewName] = useState('');
-  const [newType, setNewType] = useState('node');
   const nameRef = useRef<HTMLInputElement>(null);
 
   // inline edit
@@ -175,13 +173,13 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
 
   function loadConcepts() {
     setLoading(true);
-    api.listConcepts(token, spaceId, { q, type: typeFilter || undefined, limit: LIMIT, offset, orderBy, order })
+    api.listConcepts(token, spaceId, { q, limit: LIMIT, offset, orderBy, order })
       .then(setData)
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
   }
 
-  useEffect(loadConcepts, [q, typeFilter, offset, orderBy, order]);
+  useEffect(loadConcepts, [q, offset, orderBy, order]);
 
   function toggleSort(col: string) {
     if (orderBy === col) setOrder((o) => o === 'asc' ? 'desc' : 'asc');
@@ -193,7 +191,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
     e.preventDefault();
     if (!newName.trim()) return;
     try {
-      const c = await api.createConcept(token, spaceId, newName.trim(), newType);
+      const c = await api.createConcept(token, spaceId, newName.trim());
       setData((d) => d ? { total: d.total + 1, items: [c, ...d.items].slice(0, LIMIT) } : d);
       setNewName('');
       nameRef.current?.focus();
@@ -241,14 +239,6 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-          <select
-            className="select select-bordered select-sm"
-            value={newType}
-            onChange={(e) => setNewType(e.target.value)}
-          >
-            <option value="node">node</option>
-            <option value="relationship">relationship</option>
-          </select>
           <button type="submit" className="btn btn-primary btn-sm gap-1"><Plus size={15} /> Add</button>
         </form>
       )}
@@ -261,18 +251,9 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
           value={qInput}
           onChange={(e) => setQInput(e.target.value)}
         />
-        <select
-          className="select select-bordered select-sm"
-          value={typeFilter}
-          onChange={(e) => { setTypeFilter(e.target.value); setOffset(0); }}
-        >
-          <option value="">All types</option>
-          <option value="node">node</option>
-          <option value="relationship">relationship</option>
-        </select>
         <button type="submit" className="btn btn-sm">Search</button>
-        {(q || typeFilter) && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setQInput(''); setTypeFilter(''); setOffset(0); }}>
+        {q && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setQInput(''); setOffset(0); }}>
             Clear
           </button>
         )}
@@ -289,14 +270,13 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
                 <thead>
                   <tr>
                     <SortTh col="name" label="Name" />
-                    <SortTh col="type" label="Type" />
                     <SortTh col="created_at" label="Created" />
                     {canWrite && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.length === 0
-                    ? <tr><td colSpan={4} className="text-center text-base-content/50 py-6">No concepts found.</td></tr>
+                    ? <tr><td colSpan={3} className="text-center text-base-content/50 py-6">No concepts found.</td></tr>
                     : data.items.map((c) => (
                       <tr key={c.id} className="group">
                         <td>
@@ -318,11 +298,6 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
                           ) : (
                             <span className="font-medium">{c.name}</span>
                           )}
-                        </td>
-                        <td>
-                          <span className={`badge badge-sm ${c.type === 'node' ? 'badge-info' : 'badge-secondary'}`}>
-                            {c.type}
-                          </span>
                         </td>
                         <td className="text-xs text-base-content/60">{new Date(c.created_at).toLocaleDateString()}</td>
                         {canWrite && (
@@ -356,9 +331,8 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   const [error, setError] = useState('');
   const [offset, setOffset] = useState(0);
 
-  // All concepts split by type (for pickers)
-  const [nodes, setNodes] = useState<api.Concept[]>([]);
-  const [relConcepts, setRelConcepts] = useState<api.Concept[]>([]);
+  // All concepts in the space (used for all three pickers)
+  const [concepts, setConcepts] = useState<api.Concept[]>([]);
 
   // Add form
   const [addSrc, setAddSrc] = useState('');
@@ -382,15 +356,12 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   useEffect(loadEdges, [offset]);
 
   useEffect(() => {
-    Promise.all([
-      api.listConcepts(token, spaceId, { type: 'node', limit: 500, offset: 0 }),
-      api.listConcepts(token, spaceId, { type: 'relationship', limit: 500, offset: 0 }),
-    ]).then(([n, r]) => { setNodes(n.items); setRelConcepts(r.items); })
+    api.listConcepts(token, spaceId, { limit: 500, offset: 0 })
+      .then((r) => setConcepts(r.items))
       .catch(() => {});
   }, []);
 
-  function appendNode(c: api.Concept) { setNodes((prev) => [...prev, c]); }
-  function appendRel(c: api.Concept) { setRelConcepts((prev) => [...prev, c]); }
+  function appendConcept(c: api.Concept) { setConcepts((prev) => [...prev, c]); }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -429,7 +400,7 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to delete edge'); }
   }
 
-  const noConceptsYet = canWrite && nodes.length === 0 && relConcepts.length === 0;
+  const noConceptsYet = canWrite && concepts.length === 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -440,18 +411,18 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
           <div className="flex gap-2 flex-wrap items-start">
             <ConceptPicker
               token={token} spaceId={spaceId}
-              concepts={nodes} value={addSrc} onChange={setAddSrc}
-              placeholder="Source node…" createType="node" onCreated={appendNode}
+              concepts={concepts} value={addSrc} onChange={setAddSrc}
+              placeholder="Source…" createType="node" onCreated={appendConcept}
             />
             <ConceptPicker
               token={token} spaceId={spaceId}
-              concepts={relConcepts} value={addRel} onChange={setAddRel}
-              placeholder="Relationship…" createType="relationship" onCreated={appendRel}
+              concepts={concepts} value={addRel} onChange={setAddRel}
+              placeholder="Relationship…" createType="node" onCreated={appendConcept}
             />
             <ConceptPicker
               token={token} spaceId={spaceId}
-              concepts={nodes} value={addTgt} onChange={setAddTgt}
-              placeholder="Target node…" createType="node" onCreated={appendNode}
+              concepts={concepts} value={addTgt} onChange={setAddTgt}
+              placeholder="Target…" createType="node" onCreated={appendConcept}
             />
             <button
               type="submit"
@@ -463,7 +434,7 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
           </div>
           {noConceptsYet && (
             <p className="text-xs text-base-content/50">
-              Use the <strong>+</strong> buttons to create nodes and relationship concepts inline.
+              Use the <strong>+</strong> buttons to create concepts inline.
             </p>
           )}
         </form>
@@ -497,18 +468,18 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
                             <div className="flex gap-2 flex-wrap items-start">
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
-                                concepts={nodes} value={editSrc} onChange={setEditSrc}
-                                placeholder="Source node…" createType="node" onCreated={appendNode}
+                                concepts={concepts} value={editSrc} onChange={setEditSrc}
+                                placeholder="Source…" createType="node" onCreated={appendConcept}
                               />
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
-                                concepts={relConcepts} value={editRel} onChange={setEditRel}
-                                placeholder="Relationship…" createType="relationship" onCreated={appendRel}
+                                concepts={concepts} value={editRel} onChange={setEditRel}
+                                placeholder="Relationship…" createType="node" onCreated={appendConcept}
                               />
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
-                                concepts={nodes} value={editTgt} onChange={setEditTgt}
-                                placeholder="Target node…" createType="node" onCreated={appendNode}
+                                concepts={concepts} value={editTgt} onChange={setEditTgt}
+                                placeholder="Target…" createType="node" onCreated={appendConcept}
                               />
                               <div className="flex gap-1">
                                 <button className="btn btn-success btn-sm" onClick={() => commitEdit(e.id)} disabled={!editSrc || !editRel || !editTgt}><Check size={14} /> Save</button>

@@ -201,7 +201,6 @@ export interface Concept {
   space_id: number;
   author_id: number | null;
   name: string;
-  type: string; // 'node' | 'relationship'
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -222,7 +221,7 @@ export interface ConceptEdgeView {
 export function listConcepts(
   token: string,
   spaceId: number,
-  params: { q?: string; type?: string; limit?: number; offset?: number; orderBy?: string; order?: string },
+  params: { q?: string; limit?: number; offset?: number; orderBy?: string; order?: string },
 ) {
   const clean = Object.fromEntries(
     Object.entries(params).filter(([, v]) => v !== undefined && v !== ''),
@@ -231,11 +230,11 @@ export function listConcepts(
   return request<Paginated<Concept>>(`/spaces/${spaceId}/concepts?${qs}`, { headers: authHeaders(token) });
 }
 
-export function createConcept(token: string, spaceId: number, name: string, type: string) {
+export function createConcept(token: string, spaceId: number, name: string) {
   return request<Concept>(`/spaces/${spaceId}/concepts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ name, type }),
+    body: JSON.stringify({ name }),
   });
 }
 

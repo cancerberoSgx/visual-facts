@@ -5,7 +5,6 @@ export interface Concept {
   space_id: number;
   author_id: number | null;
   name: string;
-  type: string;
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -30,7 +29,6 @@ export interface Paginated<T> {
 
 const VALID_SORT_COLS: Record<string, string> = {
   name: 'name',
-  type: 'type',
   created_at: 'created_at',
 };
 
@@ -46,7 +44,7 @@ const EDGE_VIEW_SELECT = `
 
 export async function listConcepts(
   spaceId: number,
-  params: { q?: string; type?: string; limit: number; offset: number; orderBy?: string; order?: string },
+  params: { q?: string; limit: number; offset: number; orderBy?: string; order?: string },
 ): Promise<Paginated<Concept>> {
   const col = VALID_SORT_COLS[params.orderBy ?? ''] ?? 'created_at';
   const dir = params.order === 'asc' ? 'ASC' : 'DESC';
@@ -55,7 +53,6 @@ export async function listConcepts(
   const conds = ['space_id = $1'];
 
   if (params.q) { vals.push(`%${params.q}%`); conds.push(`name ILIKE $${vals.length}`); }
-  if (params.type) { vals.push(params.type); conds.push(`type = $${vals.length}`); }
 
   const where = `WHERE ${conds.join(' AND ')}`;
 
@@ -77,11 +74,11 @@ export async function getConceptById(id: number, spaceId: number): Promise<Conce
 }
 
 export async function createConcept(
-  spaceId: number, authorId: number, name: string, type: string, meta: Record<string, unknown> = {},
+  spaceId: number, authorId: number, name: string, meta: Record<string, unknown> = {},
 ): Promise<Concept> {
   const { rows: [c] } = await db.query<Concept>(
-    'INSERT INTO concepts (space_id, author_id, name, type, meta) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-    [spaceId, authorId, name, type, JSON.stringify(meta)],
+    'INSERT INTO concepts (space_id, author_id, name, meta) VALUES ($1, $2, $3, $4) RETURNING *',
+    [spaceId, authorId, name, JSON.stringify(meta)],
   );
   return c;
 }
