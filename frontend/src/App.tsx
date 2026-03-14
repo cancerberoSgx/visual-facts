@@ -1,0 +1,36 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuthStore } from './store';
+import Layout from './components/Layout';
+import AuthForm from './components/AuthForm';
+import AccountPage from './components/AccountPage';
+import AdminUsersPage from './components/AdminUsersPage';
+import HomePage from './components/HomePage';
+import { UserRole } from './enums';
+
+function RequireRole({ role, children }: { role: UserRole; children: React.ReactNode }) {
+  const storeRole = useAuthStore((s) => s.role);
+  if (!storeRole) return <Navigate to="/login" replace />;
+  if (storeRole !== role) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const token = useAuthStore((s) => s.token);
+  return token ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/login" element={<AuthForm initialMode="login" />} />
+        <Route path="/register" element={<AuthForm initialMode="register" />} />
+        <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
+        <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
+        <Route path="/admin/users" element={<RequireRole role={UserRole.Root}><AdminUsersPage /></RequireRole>} />
+        <Route path="/admin/users/:userId" element={<RequireRole role={UserRole.Root}><AccountPage /></RequireRole>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
