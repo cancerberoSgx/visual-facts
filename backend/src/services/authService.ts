@@ -3,6 +3,7 @@ import { AppError } from '../errors';
 import { UserRole } from '../enums';
 import { signToken } from '../auth';
 import * as usersRepo from '../repositories/usersRepository';
+import * as spacesRepo from '../repositories/spacesRepository';
 
 export async function login(email: string, password: string): Promise<string> {
   const user = await usersRepo.findByEmail(email);
@@ -38,5 +39,6 @@ export async function register(email: string, password: string): Promise<string>
   }
   const hashed = bcrypt.hashSync(password, 10);
   const user = await usersRepo.createUser(email, hashed);
+  await spacesRepo.createSpace('Default', user.id);
   return signToken({ userId: user.id, email, role: UserRole.User });
 }

@@ -4,7 +4,8 @@ import Layout from './components/Layout';
 import AuthForm from './components/AuthForm';
 import AccountPage from './components/AccountPage';
 import AdminUsersPage from './components/AdminUsersPage';
-import HomePage from './components/HomePage';
+import SpacesPage from './components/SpacesPage';
+import SpaceDetailPage from './components/SpaceDetailPage';
 import { UserRole } from './enums';
 
 function RequireRole({ role, children }: { role: UserRole; children: React.ReactNode }) {
@@ -25,7 +26,9 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<AuthForm initialMode="login" />} />
         <Route path="/register" element={<AuthForm initialMode="register" />} />
-        <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
+        <Route path="/" element={<Navigate to="/spaces" replace />} />
+        <Route path="/spaces" element={<RequireAuth><SpacesPage /></RequireAuth>} />
+        <Route path="/spaces/:spaceId" element={<RequireAuth><SpaceDetailPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/admin/users" element={<RequireRole role={UserRole.Root}><AdminUsersPage /></RequireRole>} />
         <Route path="/admin/users/:userId" element={<RequireRole role={UserRole.Root}><AccountPage /></RequireRole>} />

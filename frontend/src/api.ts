@@ -102,3 +102,68 @@ export function adminSetUserRole(token: string, userId: number, role: string) {
     body: JSON.stringify({ role }),
   });
 }
+
+// ── Spaces ────────────────────────────────────────────────────────────────────
+
+export interface Space {
+  id: number;
+  name: string;
+  created_at: string;
+  mode: string;
+}
+
+export interface SpaceUser {
+  user_id: number;
+  email: string;
+  mode: string;
+}
+
+export function getSpaces(token: string) {
+  return request<Space[]>('/spaces', { headers: authHeaders(token) });
+}
+
+export function createSpace(token: string, name: string) {
+  return request<Space>('/spaces', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function updateSpace(token: string, spaceId: number, name: string) {
+  return request<Space>(`/spaces/${spaceId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function deleteSpace(token: string, spaceId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+export function getSpaceUsers(token: string, spaceId: number) {
+  return request<SpaceUser[]>(`/spaces/${spaceId}/users`, { headers: authHeaders(token) });
+}
+
+export function addUserToSpace(token: string, spaceId: number, email: string, mode = 'guest') {
+  return request<SpaceUser>(`/spaces/${spaceId}/users`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ email, mode }),
+  });
+}
+
+export function removeUserFromSpace(token: string, spaceId: number, userId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/users/${userId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}

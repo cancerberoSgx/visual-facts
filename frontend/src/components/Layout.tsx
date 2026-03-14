@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Menu, X, LogOut, LogIn, UserPlus, User,
-  Home, BookOpen, ShieldCheck, Users,
+  LayoutDashboard, BookOpen, ShieldCheck, Users,
 } from 'lucide-react';
 import { useAuthStore } from '../store';
 import { UserRole } from '../enums';
@@ -136,7 +136,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             {token && (
               <>
                 <SectionLabel>Navigation</SectionLabel>
-                <NavItem icon={<Home size={18} />} label="Home" to="/" />
+                <NavItem icon={<LayoutDashboard size={18} />} label="Spaces" to="/spaces" />
                 <NavItem icon={<User size={18} />} label="Account" to="/account" />
               </>
             )}
