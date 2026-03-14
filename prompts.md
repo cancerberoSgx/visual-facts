@@ -76,9 +76,71 @@ The scaffold is complete and compiles cleanly. Here's what was created:
   └───────────────────────────────────┴───────────────────────────────────────────────────────┘
 
 
+# user spaces and lists
 
+Users are associated with one or more "spaces". The relationship between users and spaces has a mode which can be "owner", "guess"
+
+ * root user are owners of all spaces
+ * only owner users can delete or edit the space. 
+ * owner users can edit the list of space's users (add, remove users)
+   * when a user is added to a space it sees it automatically (no confirmation)
+ * any user can add a new space and they will be owners
+
+tasks: 
+ * implement api endpoints for spaces and spaces-users
+ * all users starts with a "default" space. When a new user is created, a default spaces is created for them (owners)
+ * implement the UI for all of this. There's a spaces screen accesible from the menu and it will be shown where today it says "welcome"
+
+
+p2: 
+ * UI: router: The list of spaces have a route /spaces
+ * UI: there's a space details view, currently empty (content to be added)
+ * UI: when I click a space in the space list i'm taken to space details
+
+
+# public & private spaces
+
+spaces can be public or private. 
+If public anyone can see space details, elements inside
+users have the possibilty to see their own spaces or search for other users public spaces
+by default spaces are private
+implement this both in db, endpoints and UI
+The motivation here is collaboration. Users will be defining some semantics on their public spaces so others can easily search for concepts/elements in their public spaces and reuse them
+
+# graph
+
+Context: 
+Our application tries to be a concept relationship visualizer, mostly in the form of a graph of concepts. 
+The most important model in this app is "concept" which is the base to model a graph. graph nodes are concepts, but also graph relationships/edges are also associated with concepts and have metadata.
+So the document is a graph which relationships are associated with other concepts. Both nodes and relationships (concepts) support metadata. 
+
+Tasks:
+ * Implement concepts and graph relationships in db, and endpoints
+ * UI: in their spaces, users can manually create new concepts and new relationships easily. 
+ * UI: User's can see all their concepts and relationships in a data-table with name search, filter (node, relationship), createdAt . Later this will be able to see visually
+Notes: 
+ * graphs will rarely be bigger than 10K nodes, use postgres to model the graph
+ * don't add any UI visual graph library or graph representation just yet
+
+p2:
+Context:
+owner users can administer nodes and new relationships. 
+Tasks: 
+ * save author_id (users fk) in both concepts and concept_edges
+ * define endpoints to create and delete nodes and relationships (owner user only)
+ * define endpoints to edit nodes and relationships (owner user only)
+ * define UI for node and relationship creation, edit and deletion. On the relationship UI creation they can create inline a new node to associate to the relationship and then finish the relationship creation process.
+
+p3:
+fix issue: in spaces -> concepts  "search" button for "all types" sends type=undefined and make the endpoint don't return any results
+
+in the UI when I click 
 # future 
 
+idea: 
+ * **spaces** have concepts (nodes and relationships)
+ * **lists** are used to create and group concepts. List belong to a space and user author
+ * **documents** is a visualization of nodes and relationships, for example a visual graph. a document belong to a space and user author. 
 
 
 # initial model prompt wip

@@ -3,6 +3,7 @@ import { db } from '../db';
 export interface Concept {
   id: number;
   space_id: number;
+  author_id: number | null;
   name: string;
   type: string;
   meta: Record<string, unknown>;
@@ -11,6 +12,7 @@ export interface Concept {
 
 export interface ConceptEdgeView {
   id: number;
+  author_id: number | null;
   source_id: number;
   source_name: string;
   relationship_id: number;
@@ -31,6 +33,16 @@ const VALID_SORT_COLS: Record<string, string> = {
   type: 'type',
   created_at: 'created_at',
 };
+
+const EDGE_VIEW_SELECT = `
+  SELECT ce.id, ce.author_id, ce.meta, ce.created_at,
+         ce.source_id,       cs.name AS source_name,
+         ce.relationship_id, cr.name AS relationship_name,
+         ce.target_id,       ct.name AS target_name
+  FROM concept_edges ce
+  JOIN concepts cs ON cs.id = ce.source_id
+  JOIN concepts cr ON cr.id = ce.relationship_id
+  JOIN concepts ct ON ct.id = ce.target_id`;
 
 export async function listConcepts(
   spaceId: number,
@@ -65,11 +77,11 @@ export async function getConceptById(id: number, spaceId: number): Promise<Conce
 }
 
 export async function createConcept(
-  spaceId: number, name: string, type: string, meta: Record<string, unknown> = {},
+  spaceId: number, authorId: number, name: string, type: string, meta: Record<string, unknown> = {},
 ): Promise<Concept> {
   const { rows: [c] } = await db.query<Concept>(
-    'INSERT INTO concepts (space_id, name, type, meta) VALUES ($1, $2, $3, $4) RETURNING *',
-    [spaceId, name, type, JSON.stringify(meta)],
+    'INSERT INTO concepts (space_id, author_id, name, type, meta) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [spaceId, authorId, name, type, JSON.stringify(meta)],
   );
   return c;
 }
@@ -102,17 +114,7 @@ export async function listEdges(
     'SELECT COUNT(*) FROM concept_edges WHERE space_id = $1', [spaceId],
   );
   const { rows } = await db.query<ConceptEdgeView>(
-    `SELECT ce.id, ce.meta, ce.created_at,
-            ce.source_id,       cs.name AS source_name,
-            ce.relationship_id, cr.name AS relationship_name,
-            ce.target_id,       ct.name AS target_name
-     FROM concept_edges ce
-     JOIN concepts cs ON cs.id = ce.source_id
-     JOIN concepts cr ON cr.id = ce.relationship_id
-     JOIN concepts ct ON ct.id = ce.target_id
-     WHERE ce.space_id = $1
-     ORDER BY ce.created_at DESC
-     LIMIT $2 OFFSET $3`,
+    `${EDGE_VIEW_SELECT} WHERE ce.space_id = $1 ORDER BY ce.created_at DESC LIMIT $2 OFFSET $3`,
     [spaceId, params.limit, params.offset],
   );
   return { items: rows, total: Number(count) };
@@ -120,27 +122,40 @@ export async function listEdges(
 
 export async function createEdge(
   spaceId: number,
+  authorId: number,
   sourceId: number,
   relationshipId: number,
   targetId: number,
   meta: Record<string, unknown> = {},
 ): Promise<ConceptEdgeView> {
-  const { rows: [edge] } = await db.query<{ id: number; created_at: string; meta: Record<string, unknown> }>(
-    `INSERT INTO concept_edges (space_id, source_id, relationship_id, target_id, meta)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id, meta, created_at`,
-    [spaceId, sourceId, relationshipId, targetId, JSON.stringify(meta)],
+  const { rows: [{ id }] } = await db.query<{ id: number }>(
+    `INSERT INTO concept_edges (space_id, author_id, source_id, relationship_id, target_id, meta)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [spaceId, authorId, sourceId, relationshipId, targetId, JSON.stringify(meta)],
   );
   const { rows: [view] } = await db.query<ConceptEdgeView>(
-    `SELECT ce.id, ce.meta, ce.created_at,
-            ce.source_id,       cs.name AS source_name,
-            ce.relationship_id, cr.name AS relationship_name,
-            ce.target_id,       ct.name AS target_name
-     FROM concept_edges ce
-     JOIN concepts cs ON cs.id = ce.source_id
-     JOIN concepts cr ON cr.id = ce.relationship_id
-     JOIN concepts ct ON ct.id = ce.target_id
-     WHERE ce.id = $1`,
-    [edge.id],
+    `${EDGE_VIEW_SELECT} WHERE ce.id = $1`, [id],
+  );
+  return view;
+}
+
+export async function updateEdge(
+  id: number,
+  spaceId: number,
+  updates: { sourceId?: number; relationshipId?: number; targetId?: number },
+): Promise<ConceptEdgeView | null> {
+  const { rows: [edge] } = await db.query<{ id: number }>(
+    `UPDATE concept_edges
+     SET source_id       = COALESCE($1, source_id),
+         relationship_id = COALESCE($2, relationship_id),
+         target_id       = COALESCE($3, target_id)
+     WHERE id = $4 AND space_id = $5
+     RETURNING id`,
+    [updates.sourceId ?? null, updates.relationshipId ?? null, updates.targetId ?? null, id, spaceId],
+  );
+  if (!edge) return null;
+  const { rows: [view] } = await db.query<ConceptEdgeView>(
+    `${EDGE_VIEW_SELECT} WHERE ce.id = $1`, [edge.id],
   );
   return view;
 }

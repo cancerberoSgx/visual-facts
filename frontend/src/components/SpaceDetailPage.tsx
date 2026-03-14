@@ -1,11 +1,85 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, Globe, Lock, Trash2, Plus, X } from 'lucide-react';
+import { ChevronLeft, Globe, Lock, Trash2, Plus, X, Pencil, Check } from 'lucide-react';
 import { useAuthStore } from '../store';
 import * as api from '../api';
 import Pagination from './Pagination';
 
 const LIMIT = 20;
+
+// ── ConceptPicker ─────────────────────────────────────────────────────────────
+// A select + inline "create new" toggle used inside the edge form.
+
+interface ConceptPickerProps {
+  token: string;
+  spaceId: number;
+  concepts: api.Concept[];
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  createType: 'node' | 'relationship';
+  onCreated: (c: api.Concept) => void;
+}
+
+function ConceptPicker({ token, spaceId, concepts, value, onChange, placeholder, createType, onCreated }: ConceptPickerProps) {
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (creating) inputRef.current?.focus(); }, [creating]);
+
+  async function handleCreate() {
+    if (!name.trim()) return;
+    try {
+      const c = await api.createConcept(token, spaceId, name.trim(), createType);
+      onCreated(c);
+      onChange(String(c.id));
+      setCreating(false);
+      setName('');
+    } catch { /* surfaced by parent */ }
+  }
+
+  if (creating) {
+    return (
+      <div className="flex gap-1 items-center flex-1 min-w-32">
+        <input
+          ref={inputRef}
+          className="input input-bordered input-xs flex-1"
+          placeholder={`New ${createType}…`}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); handleCreate(); }
+            if (e.key === 'Escape') { setCreating(false); setName(''); }
+          }}
+        />
+        <button type="button" className="btn btn-xs btn-success" onClick={handleCreate}><Check size={12} /></button>
+        <button type="button" className="btn btn-xs btn-ghost" onClick={() => { setCreating(false); setName(''); }}><X size={12} /></button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex gap-1 items-center flex-1 min-w-32">
+      <select
+        className="select select-bordered select-sm flex-1"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <button
+        type="button"
+        className="btn btn-ghost btn-xs"
+        title={`New ${createType}`}
+        onClick={() => setCreating(true)}
+      >
+        <Plus size={13} />
+      </button>
+    </div>
+  );
+}
 
 // ── Members panel ─────────────────────────────────────────────────────────────
 
@@ -43,11 +117,7 @@ function MembersPanel({ spaceId }: { spaceId: number }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {error && (
-        <div className="alert alert-error flex justify-between">
-          <span>{error}</span><button onClick={() => setError('')}><X size={14} /></button>
-        </div>
-      )}
+      {error && <div className="alert alert-error flex justify-between"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}
       <div className="overflow-x-auto rounded-lg shadow">
         <table className="table table-zebra bg-base-100 w-full">
           <thead><tr><th>Email</th><th>Role</th><th></th></tr></thead>
@@ -58,9 +128,7 @@ function MembersPanel({ spaceId }: { spaceId: number }) {
                 <tr key={m.user_id}>
                   <td>{m.email}</td>
                   <td><span className={`badge badge-sm ${m.mode === 'owner' ? 'badge-primary' : 'badge-ghost'}`}>{m.mode}</span></td>
-                  <td>
-                    <button className="btn btn-ghost btn-xs text-error" onClick={() => handleRemove(m.user_id)}><X size={12} /></button>
-                  </td>
+                  <td><button className="btn btn-ghost btn-xs text-error" onClick={() => handleRemove(m.user_id)}><X size={12} /></button></td>
                 </tr>
               ))
             }
@@ -96,12 +164,16 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
 
-  // quick-add form
+  // add form
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState('node');
   const nameRef = useRef<HTMLInputElement>(null);
 
-  function fetch() {
+  // inline edit
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+
+  function loadConcepts() {
     setLoading(true);
     api.listConcepts(token, spaceId, { q, type: typeFilter || undefined, limit: LIMIT, offset, orderBy, order })
       .then(setData)
@@ -109,7 +181,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
       .finally(() => setLoading(false));
   }
 
-  useEffect(fetch, [q, typeFilter, offset, orderBy, order]);
+  useEffect(loadConcepts, [q, typeFilter, offset, orderBy, order]);
 
   function toggleSort(col: string) {
     if (orderBy === col) setOrder((o) => o === 'asc' ? 'desc' : 'asc');
@@ -126,6 +198,20 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
       setNewName('');
       nameRef.current?.focus();
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to create'); }
+  }
+
+  function startEdit(c: api.Concept) {
+    setEditId(c.id);
+    setEditName(c.name);
+  }
+
+  async function commitEdit(id: number) {
+    if (!editName.trim()) return;
+    try {
+      const updated = await api.updateConcept(token, spaceId, id, { name: editName.trim() });
+      setData((d) => d ? { ...d, items: d.items.map((c) => c.id === id ? updated : c) } : d);
+      setEditId(null);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update'); }
   }
 
   async function handleDelete(id: number) {
@@ -145,7 +231,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Quick add */}
+      {/* Add form */}
       {canWrite && (
         <form onSubmit={handleAdd} className="flex gap-2 items-center">
           <input
@@ -168,10 +254,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
       )}
 
       {/* Filters */}
-      <form
-        className="flex gap-2 flex-wrap"
-        onSubmit={(e) => { e.preventDefault(); setQ(qInput); setOffset(0); }}
-      >
+      <form className="flex gap-2 flex-wrap" onSubmit={(e) => { e.preventDefault(); setQ(qInput); setOffset(0); }}>
         <input
           className="input input-bordered input-sm flex-1 min-w-40"
           placeholder="Search by name…"
@@ -195,11 +278,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
         )}
       </form>
 
-      {error && (
-        <div className="alert alert-error flex justify-between">
-          <span>{error}</span><button onClick={() => setError('')}><X size={14} /></button>
-        </div>
-      )}
+      {error && <div className="alert alert-error flex justify-between"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}
 
       {loading
         ? <div className="flex justify-center py-8"><span className="loading loading-spinner loading-md" /></div>
@@ -219,8 +298,27 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
                   {data.items.length === 0
                     ? <tr><td colSpan={4} className="text-center text-base-content/50 py-6">No concepts found.</td></tr>
                     : data.items.map((c) => (
-                      <tr key={c.id}>
-                        <td className="font-medium">{c.name}</td>
+                      <tr key={c.id} className="group">
+                        <td>
+                          {canWrite && editId === c.id ? (
+                            <div className="flex gap-1 items-center">
+                              <input
+                                autoFocus
+                                className="input input-bordered input-xs flex-1"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitEdit(c.id);
+                                  if (e.key === 'Escape') setEditId(null);
+                                }}
+                              />
+                              <button className="btn btn-xs btn-success" onClick={() => commitEdit(c.id)}><Check size={12} /></button>
+                              <button className="btn btn-xs btn-ghost" onClick={() => setEditId(null)}><X size={12} /></button>
+                            </div>
+                          ) : (
+                            <span className="font-medium">{c.name}</span>
+                          )}
+                        </td>
                         <td>
                           <span className={`badge badge-sm ${c.type === 'node' ? 'badge-info' : 'badge-secondary'}`}>
                             {c.type}
@@ -229,9 +327,10 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
                         <td className="text-xs text-base-content/60">{new Date(c.created_at).toLocaleDateString()}</td>
                         {canWrite && (
                           <td>
-                            <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(c.id)}>
-                              <Trash2 size={13} />
-                            </button>
+                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button className="btn btn-ghost btn-xs" onClick={() => startEdit(c)} title="Edit"><Pencil size={13} /></button>
+                              <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(c.id)} title="Delete"><Trash2 size={13} /></button>
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -257,14 +356,22 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   const [error, setError] = useState('');
   const [offset, setOffset] = useState(0);
 
-  // concepts for selects
+  // All concepts split by type (for pickers)
   const [nodes, setNodes] = useState<api.Concept[]>([]);
-  const [rels, setRels] = useState<api.Concept[]>([]);
-  const [srcId, setSrcId] = useState('');
-  const [relId, setRelId] = useState('');
-  const [tgtId, setTgtId] = useState('');
+  const [relConcepts, setRelConcepts] = useState<api.Concept[]>([]);
 
-  function fetchEdges() {
+  // Add form
+  const [addSrc, setAddSrc] = useState('');
+  const [addRel, setAddRel] = useState('');
+  const [addTgt, setAddTgt] = useState('');
+
+  // Inline edit state
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editSrc, setEditSrc] = useState('');
+  const [editRel, setEditRel] = useState('');
+  const [editTgt, setEditTgt] = useState('');
+
+  function loadEdges() {
     setLoading(true);
     api.listEdges(token, spaceId, { limit: LIMIT, offset })
       .then(setData)
@@ -272,26 +379,47 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
       .finally(() => setLoading(false));
   }
 
-  useEffect(fetchEdges, [offset]);
+  useEffect(loadEdges, [offset]);
 
   useEffect(() => {
-    if (!canWrite) return;
-    // load all nodes and relationship concepts for selects (up to 500 each — enough for 10K graph)
     Promise.all([
       api.listConcepts(token, spaceId, { type: 'node', limit: 500, offset: 0 }),
       api.listConcepts(token, spaceId, { type: 'relationship', limit: 500, offset: 0 }),
-    ]).then(([n, r]) => { setNodes(n.items); setRels(r.items); })
+    ]).then(([n, r]) => { setNodes(n.items); setRelConcepts(r.items); })
       .catch(() => {});
-  }, [canWrite]);
+  }, []);
+
+  function appendNode(c: api.Concept) { setNodes((prev) => [...prev, c]); }
+  function appendRel(c: api.Concept) { setRelConcepts((prev) => [...prev, c]); }
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    if (!srcId || !relId || !tgtId) return;
+    if (!addSrc || !addRel || !addTgt) return;
     try {
-      const edge = await api.createEdge(token, spaceId, Number(srcId), Number(relId), Number(tgtId));
+      const edge = await api.createEdge(token, spaceId, Number(addSrc), Number(addRel), Number(addTgt));
       setData((d) => d ? { total: d.total + 1, items: [edge, ...d.items].slice(0, LIMIT) } : d);
-      setSrcId(''); setRelId(''); setTgtId('');
+      setAddSrc(''); setAddRel(''); setAddTgt('');
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to create edge'); }
+  }
+
+  function startEdit(edge: api.ConceptEdgeView) {
+    setEditId(edge.id);
+    setEditSrc(String(edge.source_id));
+    setEditRel(String(edge.relationship_id));
+    setEditTgt(String(edge.target_id));
+  }
+
+  async function commitEdit(id: number) {
+    if (!editSrc || !editRel || !editTgt) return;
+    try {
+      const updated = await api.updateEdge(token, spaceId, id, {
+        source_id: Number(editSrc),
+        relationship_id: Number(editRel),
+        target_id: Number(editTgt),
+      });
+      setData((d) => d ? { ...d, items: d.items.map((e) => e.id === id ? updated : e) } : d);
+      setEditId(null);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update edge'); }
   }
 
   async function handleDelete(id: number) {
@@ -301,60 +429,47 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to delete edge'); }
   }
 
+  const noConceptsYet = canWrite && nodes.length === 0 && relConcepts.length === 0;
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Quick add */}
+      {/* Add form */}
       {canWrite && (
-        <form onSubmit={handleAdd} className="flex gap-2 flex-wrap items-center">
-          <select
-            className="select select-bordered select-sm flex-1 min-w-32"
-            value={srcId}
-            onChange={(e) => setSrcId(e.target.value)}
-          >
-            <option value="">Source node…</option>
-            {nodes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-
-          <select
-            className="select select-bordered select-sm flex-1 min-w-32"
-            value={relId}
-            onChange={(e) => setRelId(e.target.value)}
-          >
-            <option value="">Relationship…</option>
-            {rels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-
-          <select
-            className="select select-bordered select-sm flex-1 min-w-32"
-            value={tgtId}
-            onChange={(e) => setTgtId(e.target.value)}
-          >
-            <option value="">Target node…</option>
-            {nodes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-sm gap-1"
-            disabled={!srcId || !relId || !tgtId}
-          >
-            <Plus size={15} /> Add
-          </button>
+        <form onSubmit={handleAdd} className="card bg-base-200 p-3 flex flex-col gap-2">
+          <p className="text-xs font-semibold uppercase tracking-widest text-base-content/40">New edge</p>
+          <div className="flex gap-2 flex-wrap items-start">
+            <ConceptPicker
+              token={token} spaceId={spaceId}
+              concepts={nodes} value={addSrc} onChange={setAddSrc}
+              placeholder="Source node…" createType="node" onCreated={appendNode}
+            />
+            <ConceptPicker
+              token={token} spaceId={spaceId}
+              concepts={relConcepts} value={addRel} onChange={setAddRel}
+              placeholder="Relationship…" createType="relationship" onCreated={appendRel}
+            />
+            <ConceptPicker
+              token={token} spaceId={spaceId}
+              concepts={nodes} value={addTgt} onChange={setAddTgt}
+              placeholder="Target node…" createType="node" onCreated={appendNode}
+            />
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm gap-1"
+              disabled={!addSrc || !addRel || !addTgt}
+            >
+              <Plus size={15} /> Add
+            </button>
+          </div>
+          {noConceptsYet && (
+            <p className="text-xs text-base-content/50">
+              Use the <strong>+</strong> buttons to create nodes and relationship concepts inline.
+            </p>
+          )}
         </form>
       )}
 
-      {canWrite && nodes.length === 0 && rels.length === 0 && (
-        <p className="text-sm text-base-content/50">
-          Create at least one <span className="badge badge-info badge-sm">node</span> and one{' '}
-          <span className="badge badge-secondary badge-sm">relationship</span> concept first.
-        </p>
-      )}
-
-      {error && (
-        <div className="alert alert-error flex justify-between">
-          <span>{error}</span><button onClick={() => setError('')}><X size={14} /></button>
-        </div>
-      )}
+      {error && <div className="alert alert-error flex justify-between"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}
 
       {loading
         ? <div className="flex justify-center py-8"><span className="loading loading-spinner loading-md" /></div>
@@ -375,19 +490,50 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
                   {data.items.length === 0
                     ? <tr><td colSpan={5} className="text-center text-base-content/50 py-6">No edges yet.</td></tr>
                     : data.items.map((e) => (
-                      <tr key={e.id}>
-                        <td className="font-medium">{e.source_name}</td>
-                        <td className="text-base-content/60 italic">{e.relationship_name}</td>
-                        <td className="font-medium">{e.target_name}</td>
-                        <td className="text-xs text-base-content/60">{new Date(e.created_at).toLocaleDateString()}</td>
-                        {canWrite && (
-                          <td>
-                            <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(e.id)}>
-                              <Trash2 size={13} />
-                            </button>
+                      editId === e.id ? (
+                        // Inline edit row
+                        <tr key={e.id} className="bg-base-200">
+                          <td colSpan={canWrite ? 5 : 4}>
+                            <div className="flex gap-2 flex-wrap items-start">
+                              <ConceptPicker
+                                token={token} spaceId={spaceId}
+                                concepts={nodes} value={editSrc} onChange={setEditSrc}
+                                placeholder="Source node…" createType="node" onCreated={appendNode}
+                              />
+                              <ConceptPicker
+                                token={token} spaceId={spaceId}
+                                concepts={relConcepts} value={editRel} onChange={setEditRel}
+                                placeholder="Relationship…" createType="relationship" onCreated={appendRel}
+                              />
+                              <ConceptPicker
+                                token={token} spaceId={spaceId}
+                                concepts={nodes} value={editTgt} onChange={setEditTgt}
+                                placeholder="Target node…" createType="node" onCreated={appendNode}
+                              />
+                              <div className="flex gap-1">
+                                <button className="btn btn-success btn-sm" onClick={() => commitEdit(e.id)} disabled={!editSrc || !editRel || !editTgt}><Check size={14} /> Save</button>
+                                <button className="btn btn-ghost btn-sm" onClick={() => setEditId(null)}>Cancel</button>
+                              </div>
+                            </div>
                           </td>
-                        )}
-                      </tr>
+                        </tr>
+                      ) : (
+                        // Normal row
+                        <tr key={e.id} className="group">
+                          <td className="font-medium">{e.source_name}</td>
+                          <td className="text-base-content/60 italic">{e.relationship_name}</td>
+                          <td className="font-medium">{e.target_name}</td>
+                          <td className="text-xs text-base-content/60">{new Date(e.created_at).toLocaleDateString()}</td>
+                          {canWrite && (
+                            <td>
+                              <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button className="btn btn-ghost btn-xs" onClick={() => startEdit(e)} title="Edit"><Pencil size={13} /></button>
+                                <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(e.id)} title="Delete"><Trash2 size={13} /></button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      )
                     ))
                   }
                 </tbody>
@@ -440,7 +586,6 @@ export default function SpaceDetailPage() {
     <div className="max-w-4xl mx-auto p-6">
       <Link to="/spaces" className="btn btn-ghost btn-sm gap-1 mb-4 -ml-2"><ChevronLeft size={16} /> Spaces</Link>
 
-      {/* Header */}
       <div className="flex items-center gap-3 mb-6">
         <h1 className="text-2xl font-bold flex-1">{space.name}</h1>
         {space.visibility === 'public'
@@ -452,7 +597,6 @@ export default function SpaceDetailPage() {
         )}
       </div>
 
-      {/* Tabs */}
       <div className="tabs tabs-bordered mb-6">
         <button className={`tab ${tab === 'concepts' ? 'tab-active' : ''}`} onClick={() => setTab('concepts')}>Concepts</button>
         <button className={`tab ${tab === 'edges' ? 'tab-active' : ''}`} onClick={() => setTab('edges')}>Edges</button>

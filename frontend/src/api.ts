@@ -199,6 +199,7 @@ export function removeUserFromSpace(token: string, spaceId: number, userId: numb
 export interface Concept {
   id: number;
   space_id: number;
+  author_id: number | null;
   name: string;
   type: string; // 'node' | 'relationship'
   meta: Record<string, unknown>;
@@ -207,6 +208,7 @@ export interface Concept {
 
 export interface ConceptEdgeView {
   id: number;
+  author_id: number | null;
   source_id: number;
   source_name: string;
   relationship_id: number;
@@ -222,7 +224,10 @@ export function listConcepts(
   spaceId: number,
   params: { q?: string; type?: string; limit?: number; offset?: number; orderBy?: string; order?: string },
 ) {
-  const qs = new URLSearchParams(params as Record<string, string>).toString();
+  const clean = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const qs = new URLSearchParams(clean as Record<string, string>).toString();
   return request<Paginated<Concept>>(`/spaces/${spaceId}/concepts?${qs}`, { headers: authHeaders(token) });
 }
 
@@ -231,6 +236,14 @@ export function createConcept(token: string, spaceId: number, name: string, type
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
     body: JSON.stringify({ name, type }),
+  });
+}
+
+export function updateConcept(token: string, spaceId: number, conceptId: number, updates: { name?: string; meta?: Record<string, unknown> }) {
+  return request<Concept>(`/spaces/${spaceId}/concepts/${conceptId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(updates),
   });
 }
 
@@ -259,6 +272,19 @@ export function createEdge(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
     body: JSON.stringify({ source_id, relationship_id, target_id }),
+  });
+}
+
+export function updateEdge(
+  token: string,
+  spaceId: number,
+  edgeId: number,
+  updates: { source_id?: number; relationship_id?: number; target_id?: number },
+) {
+  return request<ConceptEdgeView>(`/spaces/${spaceId}/edges/${edgeId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(updates),
   });
 }
 
