@@ -134,7 +134,58 @@ Tasks:
 p3:
 fix issue: in spaces -> concepts  "search" button for "all types" sends type=undefined and make the endpoint don't return any results
 
-in the UI when I click 
+p4: 
+
+don't mark concepts with "type" (node or relationship). concepts can be used both as nodes or relationships at the same time. Delete the attribute concepts.type from db and endpoints and UI
+in spaces->edges allow to select any node as "relationship"
+
+# lists
+
+implement the concept of lists as described below:
+a space can contain lists (lists of nodes and relationships) a list can be part of several spaces
+a concept (node or relationship) is associated to one or more lists
+users can create, delete, edit, delete spaces lists if they are owners
+users can admin the list of concepts, nodes and relationships associated with a list (add, remove) (only owners)
+in the spaces screen user can see their list (list of lists) (add, delete, edit). clicking alist takes to list-edit screen
+list-edit screen allows to administer concepts and relationships inside that list
+tasks:
+implement db, endpoints for lists as described above
+implement ui as described above
+
+p2: 
+in the spaces -> lists, when I click a list I'm taken to the list-screen that display current concepts inside
+if owner I'm able to add new concepts, relationships, or delete them from the list
+
+P3: 
+in list details, when adding a relationship, it must also add relationship source and dest nodes if not in in list already
+
+
+
+
+# choose graph visualization library (no code)
+
+we want to display concepts graphs in different ways. Which UI library would you recommend taking into account that: 
+ * we want to display graphs primarily, but also charts
+ * graphs nodes and relationships should be fully customizable, nodes and relationships  shape, size, color and typography fully customizable.
+ * also we would like to support big graph exploring with nice auto-layout
+
+p2: I want to implement documents renderers over the data for example: 
+ * graphs with custom node styles and specially custom relationship / edges with arrow custom styles, interaction, fully custom edge labels
+    * interation is very important, users should be able to interact with different aprts of the nodes and edges (like edge start, edge end, edge label component)
+ * data charts like pie chart, line bar, etc.
+so should I use react-flow only for graphs and pick other libraries for charts ? 
+
+option 1: use react-flow for graphs and other for other visualizatoins:
+  Yes, React Flow for graphs and a separate chart library for charts is the right split. They solve fundamentally different problems.
+  For charts
+  Recharts is the natural fit for your stack:
+  - Built on D3 + React, fully declarative
+  - All standard chart types (line, bar, pie, area, scatter, radar)
+  - Customizable via React components (custom tooltips, labels, ticks)
+  - Small API surface, easy to learn
+
+OPTION 2: use d3 for everything
+
 # future 
 
 idea: 

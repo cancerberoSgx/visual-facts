@@ -101,13 +101,34 @@ export default function ListEditPage() {
 
   // ── Edges ─────────────────────────────────────────────────────────────────────
 
+  /** Add edge + auto-add source/target concepts if not already in the list */
+  async function addEdgeWithNodes(edge: api.ConceptEdgeView) {
+    await api.addEdgeToList(token, spaceId, listId, edge.id);
+    setListEdges((prev) => [...prev, edge]);
+
+    const toAdd = [
+      { id: edge.source_id, name: edge.source_name },
+      { id: edge.target_id, name: edge.target_name },
+    ].filter(({ id }) => !listConcepts.some((c) => c.id === id));
+
+    await Promise.all(toAdd.map(({ id }) => api.addConceptToList(token, spaceId, listId, id)));
+    if (toAdd.length > 0) {
+      setListConcepts((prev) => [
+        ...prev,
+        ...toAdd.map(({ id, name }) => {
+          const full = spaceConcepts.find((c) => c.id === id);
+          return full ?? { id, name, space_id: spaceId, author_id: null, meta: {}, created_at: '' };
+        }),
+      ]);
+    }
+  }
+
   async function handleAddExistingEdge() {
     if (!addEdgeId) return;
-    const id = Number(addEdgeId);
+    const edge = spaceEdges.find((e) => e.id === Number(addEdgeId));
+    if (!edge) return;
     try {
-      await api.addEdgeToList(token, spaceId, listId, id);
-      const edge = spaceEdges.find((e) => e.id === id);
-      if (edge) setListEdges((prev) => [...prev, edge]);
+      await addEdgeWithNodes(edge);
       setAddEdgeId('');
     } catch (e: unknown) { setEdgeError(e instanceof Error ? e.message : 'Failed to add edge'); }
   }
@@ -118,8 +139,7 @@ export default function ListEditPage() {
     try {
       const edge = await api.createEdge(token, spaceId, Number(addSrc), Number(addRel), Number(addTgt));
       setSpaceEdges((prev) => [...prev, edge]);
-      await api.addEdgeToList(token, spaceId, listId, edge.id);
-      setListEdges((prev) => [...prev, edge]);
+      await addEdgeWithNodes(edge);
       setAddSrc(''); setAddRel(''); setAddTgt('');
     } catch (e: unknown) { setEdgeError(e instanceof Error ? e.message : 'Failed to create edge'); }
   }
