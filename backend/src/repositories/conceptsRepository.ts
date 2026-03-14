@@ -1,0 +1,153 @@
+import { db } from '../db';
+
+export interface Concept {
+  id: number;
+  space_id: number;
+  name: string;
+  type: string;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ConceptEdgeView {
+  id: number;
+  source_id: number;
+  source_name: string;
+  relationship_id: number;
+  relationship_name: string;
+  target_id: number;
+  target_name: string;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+}
+
+const VALID_SORT_COLS: Record<string, string> = {
+  name: 'name',
+  type: 'type',
+  created_at: 'created_at',
+};
+
+export async function listConcepts(
+  spaceId: number,
+  params: { q?: string; type?: string; limit: number; offset: number; orderBy?: string; order?: string },
+): Promise<Paginated<Concept>> {
+  const col = VALID_SORT_COLS[params.orderBy ?? ''] ?? 'created_at';
+  const dir = params.order === 'asc' ? 'ASC' : 'DESC';
+
+  const vals: unknown[] = [spaceId];
+  const conds = ['space_id = $1'];
+
+  if (params.q) { vals.push(`%${params.q}%`); conds.push(`name ILIKE $${vals.length}`); }
+  if (params.type) { vals.push(params.type); conds.push(`type = $${vals.length}`); }
+
+  const where = `WHERE ${conds.join(' AND ')}`;
+
+  const { rows: [{ count }] } = await db.query<{ count: string }>(
+    `SELECT COUNT(*) FROM concepts ${where}`, vals,
+  );
+  const { rows } = await db.query<Concept>(
+    `SELECT * FROM concepts ${where} ORDER BY ${col} ${dir} LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,
+    [...vals, params.limit, params.offset],
+  );
+  return { items: rows, total: Number(count) };
+}
+
+export async function getConceptById(id: number, spaceId: number): Promise<Concept | null> {
+  const { rows } = await db.query<Concept>(
+    'SELECT * FROM concepts WHERE id = $1 AND space_id = $2', [id, spaceId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function createConcept(
+  spaceId: number, name: string, type: string, meta: Record<string, unknown> = {},
+): Promise<Concept> {
+  const { rows: [c] } = await db.query<Concept>(
+    'INSERT INTO concepts (space_id, name, type, meta) VALUES ($1, $2, $3, $4) RETURNING *',
+    [spaceId, name, type, JSON.stringify(meta)],
+  );
+  return c;
+}
+
+export async function updateConcept(
+  id: number, spaceId: number, updates: { name?: string; meta?: Record<string, unknown> },
+): Promise<Concept | null> {
+  const { rows: [c] } = await db.query<Concept>(
+    `UPDATE concepts
+     SET name = COALESCE($1, name),
+         meta = COALESCE($2, meta)
+     WHERE id = $3 AND space_id = $4
+     RETURNING *`,
+    [updates.name ?? null, updates.meta ? JSON.stringify(updates.meta) : null, id, spaceId],
+  );
+  return c ?? null;
+}
+
+export async function deleteConcept(id: number, spaceId: number): Promise<boolean> {
+  const { rowCount } = await db.query(
+    'DELETE FROM concepts WHERE id = $1 AND space_id = $2', [id, spaceId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export async function listEdges(
+  spaceId: number, params: { limit: number; offset: number },
+): Promise<Paginated<ConceptEdgeView>> {
+  const { rows: [{ count }] } = await db.query<{ count: string }>(
+    'SELECT COUNT(*) FROM concept_edges WHERE space_id = $1', [spaceId],
+  );
+  const { rows } = await db.query<ConceptEdgeView>(
+    `SELECT ce.id, ce.meta, ce.created_at,
+            ce.source_id,       cs.name AS source_name,
+            ce.relationship_id, cr.name AS relationship_name,
+            ce.target_id,       ct.name AS target_name
+     FROM concept_edges ce
+     JOIN concepts cs ON cs.id = ce.source_id
+     JOIN concepts cr ON cr.id = ce.relationship_id
+     JOIN concepts ct ON ct.id = ce.target_id
+     WHERE ce.space_id = $1
+     ORDER BY ce.created_at DESC
+     LIMIT $2 OFFSET $3`,
+    [spaceId, params.limit, params.offset],
+  );
+  return { items: rows, total: Number(count) };
+}
+
+export async function createEdge(
+  spaceId: number,
+  sourceId: number,
+  relationshipId: number,
+  targetId: number,
+  meta: Record<string, unknown> = {},
+): Promise<ConceptEdgeView> {
+  const { rows: [edge] } = await db.query<{ id: number; created_at: string; meta: Record<string, unknown> }>(
+    `INSERT INTO concept_edges (space_id, source_id, relationship_id, target_id, meta)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id, meta, created_at`,
+    [spaceId, sourceId, relationshipId, targetId, JSON.stringify(meta)],
+  );
+  const { rows: [view] } = await db.query<ConceptEdgeView>(
+    `SELECT ce.id, ce.meta, ce.created_at,
+            ce.source_id,       cs.name AS source_name,
+            ce.relationship_id, cr.name AS relationship_name,
+            ce.target_id,       ct.name AS target_name
+     FROM concept_edges ce
+     JOIN concepts cs ON cs.id = ce.source_id
+     JOIN concepts cr ON cr.id = ce.relationship_id
+     JOIN concepts ct ON ct.id = ce.target_id
+     WHERE ce.id = $1`,
+    [edge.id],
+  );
+  return view;
+}
+
+export async function deleteEdge(id: number, spaceId: number): Promise<boolean> {
+  const { rowCount } = await db.query(
+    'DELETE FROM concept_edges WHERE id = $1 AND space_id = $2', [id, spaceId],
+  );
+  return (rowCount ?? 0) > 0;
+}

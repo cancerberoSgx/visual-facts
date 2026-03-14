@@ -1,0 +1,175 @@
+import { Router, Request, Response } from 'express';
+import { requireRole, JwtPayload } from '../auth';
+import { UserRole } from '../enums';
+import * as repo from '../repositories/conceptsRepository';
+import { getSpaceAccess } from '../repositories/spacesRepository';
+
+const router = Router();
+type AuthRequest = Request & { user: JwtPayload };
+
+const LIMIT = 20;
+const VALID_TYPES = ['node', 'relationship'];
+
+function handleError(res: Response, err: unknown): void {
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
+}
+
+function pageParams(q: Record<string, unknown>) {
+  return {
+    limit: Math.min(Math.max(Number(q.limit) || LIMIT, 1), 100),
+    offset: Math.max(Number(q.offset) || 0, 0),
+    orderBy: String(q.orderBy || 'created_at'),
+    order: q.order === 'asc' ? 'asc' : 'desc',
+  };
+}
+
+// ── Concepts ──────────────────────────────────────────────────────────────────
+
+/** GET /api/spaces/:spaceId/concepts */
+router.get('/spaces/:spaceId/concepts', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canRead) { res.status(403).json({ error: 'Forbidden' }); return; }
+
+    const q = req.query.q ? String(req.query.q) : undefined;
+    const type = req.query.type ? String(req.query.type) : undefined;
+    res.json(await repo.listConcepts(spaceId, { ...pageParams(req.query as Record<string, unknown>), q, type }));
+  } catch (err) { handleError(res, err); }
+});
+
+/** POST /api/spaces/:spaceId/concepts */
+router.post('/spaces/:spaceId/concepts', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const { name, type = 'node', meta = {} } = req.body;
+
+  if (!name || typeof name !== 'string' || !name.trim()) {
+    res.status(400).json({ error: 'name is required' }); return;
+  }
+  if (!VALID_TYPES.includes(type)) {
+    res.status(400).json({ error: 'type must be node or relationship' }); return;
+  }
+
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
+    res.status(201).json(await repo.createConcept(spaceId, name.trim(), type, meta));
+  } catch (err) { handleError(res, err); }
+});
+
+/** GET /api/spaces/:spaceId/concepts/:id */
+router.get('/spaces/:spaceId/concepts/:id', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const id = Number(req.params.id);
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canRead) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const concept = await repo.getConceptById(id, spaceId);
+    if (!concept) { res.status(404).json({ error: 'Concept not found' }); return; }
+    res.json(concept);
+  } catch (err) { handleError(res, err); }
+});
+
+/** PUT /api/spaces/:spaceId/concepts/:id */
+router.put('/spaces/:spaceId/concepts/:id', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const id = Number(req.params.id);
+  const { name, meta } = req.body;
+
+  if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+    res.status(400).json({ error: 'name must be a non-empty string' }); return;
+  }
+
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const updated = await repo.updateConcept(id, spaceId, { name: name?.trim(), meta });
+    if (!updated) { res.status(404).json({ error: 'Concept not found' }); return; }
+    res.json(updated);
+  } catch (err) { handleError(res, err); }
+});
+
+/** DELETE /api/spaces/:spaceId/concepts/:id */
+router.delete('/spaces/:spaceId/concepts/:id', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const id = Number(req.params.id);
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const deleted = await repo.deleteConcept(id, spaceId);
+    if (!deleted) { res.status(404).json({ error: 'Concept not found' }); return; }
+    res.status(204).send();
+  } catch (err) { handleError(res, err); }
+});
+
+// ── Edges ─────────────────────────────────────────────────────────────────────
+
+/** GET /api/spaces/:spaceId/edges */
+router.get('/spaces/:spaceId/edges', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canRead) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const { limit, offset } = pageParams(req.query as Record<string, unknown>);
+    res.json(await repo.listEdges(spaceId, { limit, offset }));
+  } catch (err) { handleError(res, err); }
+});
+
+/** POST /api/spaces/:spaceId/edges */
+router.post('/spaces/:spaceId/edges', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const { source_id, relationship_id, target_id, meta = {} } = req.body;
+
+  if (!source_id || !relationship_id || !target_id) {
+    res.status(400).json({ error: 'source_id, relationship_id, and target_id are required' }); return;
+  }
+
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
+
+    // Verify all three concepts belong to this space
+    const [src, rel, tgt] = await Promise.all([
+      repo.getConceptById(Number(source_id), spaceId),
+      repo.getConceptById(Number(relationship_id), spaceId),
+      repo.getConceptById(Number(target_id), spaceId),
+    ]);
+    if (!src) { res.status(404).json({ error: 'source concept not found in this space' }); return; }
+    if (!rel) { res.status(404).json({ error: 'relationship concept not found in this space' }); return; }
+    if (!tgt) { res.status(404).json({ error: 'target concept not found in this space' }); return; }
+
+    res.status(201).json(await repo.createEdge(spaceId, src.id, rel.id, tgt.id, meta));
+  } catch (err) { handleError(res, err); }
+});
+
+/** DELETE /api/spaces/:spaceId/edges/:id */
+router.delete('/spaces/:spaceId/edges/:id', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  const id = Number(req.params.id);
+  try {
+    const access = await getSpaceAccess(spaceId, user.userId, user.role === UserRole.Root);
+    if (!access.exists) { res.status(404).json({ error: 'Space not found' }); return; }
+    if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
+    const deleted = await repo.deleteEdge(id, spaceId);
+    if (!deleted) { res.status(404).json({ error: 'Edge not found' }); return; }
+    res.status(204).send();
+  } catch (err) { handleError(res, err); }
+});
+
+export default router;

@@ -152,3 +152,34 @@ export async function removeUserFromSpace(spaceId: number, userId: number): Prom
     [spaceId, userId],
   );
 }
+
+export interface SpaceAccess {
+  exists: boolean;
+  canRead: boolean;
+  canWrite: boolean;
+}
+
+/** Returns read/write access for a user on a space.
+ *  canRead  = public space OR member
+ *  canWrite = owner (or root)
+ */
+export async function getSpaceAccess(spaceId: number, userId: number, isRoot: boolean): Promise<SpaceAccess> {
+  if (isRoot) {
+    const { rows } = await db.query('SELECT 1 FROM spaces WHERE id = $1', [spaceId]);
+    return { exists: rows.length > 0, canRead: true, canWrite: true };
+  }
+  const { rows } = await db.query<{ visibility: string; mode: string | null }>(
+    `SELECT s.visibility, su.mode
+     FROM spaces s
+     LEFT JOIN space_users su ON su.space_id = s.id AND su.user_id = $2
+     WHERE s.id = $1`,
+    [spaceId, userId],
+  );
+  if (!rows[0]) return { exists: false, canRead: false, canWrite: false };
+  const { visibility, mode } = rows[0];
+  return {
+    exists: true,
+    canRead: visibility === 'public' || mode !== null,
+    canWrite: mode === 'owner',
+  };
+}
