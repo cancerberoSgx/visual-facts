@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Plus, X, Pencil, Check } from 'lucide-react';
 import { useAuthStore } from '../store';
 import * as api from '../api';
@@ -10,15 +10,18 @@ export default function ListEditPage() {
   const spaceId = Number(spaceIdStr);
   const listId = Number(listIdStr);
   const token = useAuthStore((s) => s.token)!;
+  const navigate = useNavigate();
 
   const [list, setList] = useState<api.List | null>(null);
   const [space, setSpace] = useState<api.SpaceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Rename list
+  // Rename list / edit description
   const [editingName, setEditingName] = useState(false);
   const [editName, setEditName] = useState('');
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [editDesc, setEditDesc] = useState('');
 
   // All concepts in the space (shared pool for pickers)
   const [spaceConcepts, setSpaceConcepts] = useState<api.Concept[]>([]);
@@ -73,10 +76,19 @@ export default function ListEditPage() {
   async function commitNameEdit() {
     if (!editName.trim() || !list) return;
     try {
-      const updated = await api.updateList(token, spaceId, list.id, editName.trim());
+      const updated = await api.updateList(token, spaceId, list.id, { name: editName.trim() });
       setList(updated);
       setEditingName(false);
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to rename list'); }
+  }
+
+  async function commitDescEdit() {
+    if (!list) return;
+    try {
+      const updated = await api.updateList(token, spaceId, list.id, { description: editDesc });
+      setList(updated);
+      setEditingDesc(false);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update description'); }
   }
 
   // ── Concepts ─────────────────────────────────────────────────────────────────
@@ -117,7 +129,7 @@ export default function ListEditPage() {
         ...prev,
         ...toAdd.map(({ id, name }) => {
           const full = spaceConcepts.find((c) => c.id === id);
-          return full ?? { id, name, space_id: spaceId, author_id: null, meta: {}, created_at: '' };
+          return full ?? { id, name, description: '', space_id: spaceId, author_id: null, meta: {}, created_at: '' };
         }),
       ]);
     }
@@ -175,37 +187,74 @@ export default function ListEditPage() {
         <ChevronLeft size={16} /> {space?.name ?? 'Space'}
       </Link>
 
-      {/* List name header */}
-      <div className="flex items-center gap-3 mb-8">
-        {editingName ? (
-          <div className="flex gap-2 items-center flex-1">
-            <input
-              autoFocus
-              className="input input-bordered input-md flex-1 text-xl font-bold"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitNameEdit();
-                if (e.key === 'Escape') setEditingName(false);
-              }}
-            />
-            <button className="btn btn-success btn-sm" onClick={commitNameEdit}><Check size={14} /></button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setEditingName(false)}><X size={14} /></button>
-          </div>
-        ) : (
-          <>
-            <h1 className="text-2xl font-bold flex-1">{list.name}</h1>
-            {isOwner && (
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={() => { setEditName(list.name); setEditingName(true); }}
-                title="Rename list"
-              >
-                <Pencil size={15} />
-              </button>
-            )}
-          </>
-        )}
+      {/* List name + description header */}
+      <div className="flex flex-col gap-2 mb-8">
+        <div className="flex items-center gap-3">
+          {editingName ? (
+            <div className="flex gap-2 items-center flex-1">
+              <input
+                autoFocus
+                className="input input-bordered input-md flex-1 text-xl font-bold"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitNameEdit();
+                  if (e.key === 'Escape') setEditingName(false);
+                }}
+              />
+              <button className="btn btn-success btn-sm" onClick={commitNameEdit}><Check size={14} /></button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditingName(false)}><X size={14} /></button>
+            </div>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold flex-1">{list.name}</h1>
+              {isOwner && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => { setEditName(list.name); setEditingName(true); }}
+                  title="Rename list"
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        <div className="flex items-start gap-2">
+          {editingDesc ? (
+            <div className="flex gap-2 items-start flex-1">
+              <textarea
+                autoFocus
+                className="textarea textarea-bordered textarea-sm flex-1"
+                rows={3}
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setEditingDesc(false);
+                }}
+              />
+              <div className="flex gap-1 flex-col">
+                <button className="btn btn-success btn-sm" onClick={commitDescEdit}><Check size={14} /></button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setEditingDesc(false)}><X size={14} /></button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-base-content/70 flex-1 text-sm whitespace-pre-wrap">
+                {list.description || (isOwner ? <span className="italic text-base-content/40">No description — click to add</span> : '')}
+              </p>
+              {isOwner && (
+                <button
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => { setEditDesc(list.description); setEditingDesc(true); }}
+                  title="Edit description"
+                >
+                  <Pencil size={13} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-8">
@@ -249,10 +298,10 @@ export default function ListEditPage() {
                 {listConcepts.length === 0
                   ? <tr><td colSpan={2} className="text-center text-base-content/50 py-6">No concepts in this list.</td></tr>
                   : listConcepts.map((c) => (
-                    <tr key={c.id} className="group">
+                    <tr key={c.id} className="group cursor-pointer hover:bg-base-200" onClick={() => navigate(`/spaces/${spaceId}/concepts/${c.id}`)}>
                       <td className="font-medium">{c.name}</td>
                       {isOwner && (
-                        <td>
+                        <td onClick={(ev) => ev.stopPropagation()}>
                           <button
                             className="btn btn-ghost btn-xs text-error opacity-0 group-hover:opacity-100 transition-opacity"
                             onClick={() => handleRemoveConcept(c.id)}
@@ -371,12 +420,12 @@ export default function ListEditPage() {
                 {listEdges.length === 0
                   ? <tr><td colSpan={4} className="text-center text-base-content/50 py-6">No relationships in this list.</td></tr>
                   : listEdges.map((e) => (
-                    <tr key={e.id} className="group">
+                    <tr key={e.id} className="group cursor-pointer hover:bg-base-200" onClick={() => navigate(`/spaces/${spaceId}/edges/${e.id}`)}>
                       <td className="font-medium">{e.source_name}</td>
                       <td className="text-base-content/60 italic">{e.relationship_name}</td>
                       <td className="font-medium">{e.target_name}</td>
                       {isOwner && (
-                        <td>
+                        <td onClick={(ev) => ev.stopPropagation()}>
                           <button
                             className="btn btn-ghost btn-xs text-error opacity-0 group-hover:opacity-100 transition-opacity"
                             onClick={() => handleRemoveEdge(e.id)}

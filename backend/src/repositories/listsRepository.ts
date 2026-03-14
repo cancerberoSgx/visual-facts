@@ -4,6 +4,7 @@ import type { Concept, ConceptEdgeView } from './conceptsRepository';
 export interface List {
   id: number;
   name: string;
+  description: string;
   author_id: number | null;
   meta: Record<string, unknown>;
   created_at: string;
@@ -37,14 +38,15 @@ export async function createList(
   spaceId: number,
   authorId: number,
   name: string,
+  description = '',
   meta: Record<string, unknown> = {},
 ): Promise<List> {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
     const { rows: [list] } = await client.query<List>(
-      'INSERT INTO lists (name, author_id, meta) VALUES ($1, $2, $3) RETURNING *',
-      [name, authorId, JSON.stringify(meta)],
+      'INSERT INTO lists (name, description, author_id, meta) VALUES ($1, $2, $3, $4) RETURNING *',
+      [name, description, authorId, JSON.stringify(meta)],
     );
     await client.query(
       'INSERT INTO space_lists (space_id, list_id) VALUES ($1, $2)',
@@ -60,10 +62,16 @@ export async function createList(
   }
 }
 
-export async function updateList(listId: number, name: string): Promise<List | null> {
+export async function updateList(
+  listId: number,
+  updates: { name?: string; description?: string },
+): Promise<List | null> {
   const { rows: [list] } = await db.query<List>(
-    'UPDATE lists SET name = $1 WHERE id = $2 RETURNING *',
-    [name, listId],
+    `UPDATE lists
+     SET name        = COALESCE($1, name),
+         description = COALESCE($2, description)
+     WHERE id = $3 RETURNING *`,
+    [updates.name ?? null, updates.description ?? null, listId],
   );
   return list ?? null;
 }
@@ -121,7 +129,7 @@ export async function removeConceptFromList(listId: number, conceptId: number): 
 // ── Edges in a list ───────────────────────────────────────────────────────────
 
 const EDGE_VIEW_SELECT = `
-  SELECT ce.id, ce.author_id, ce.meta, ce.created_at,
+  SELECT ce.id, ce.author_id, ce.description, ce.meta, ce.created_at,
          ce.source_id,       cs.name AS source_name,
          ce.relationship_id, cr.name AS relationship_name,
          ce.target_id,       ct.name AS target_name

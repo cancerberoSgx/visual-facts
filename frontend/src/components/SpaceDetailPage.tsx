@@ -80,6 +80,7 @@ function MembersPanel({ spaceId }: { spaceId: number }) {
 
 function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean }) {
   const token = useAuthStore((s) => s.token)!;
+  const navigate = useNavigate();
   const [data, setData] = useState<api.Paginated<api.Concept> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -223,7 +224,12 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
                               <button className="btn btn-xs btn-ghost" onClick={() => setEditId(null)}><X size={12} /></button>
                             </div>
                           ) : (
-                            <span className="font-medium">{c.name}</span>
+                            <button
+                              className="font-medium hover:underline text-left flex items-center gap-1"
+                              onClick={() => navigate(`/spaces/${spaceId}/concepts/${c.id}`)}
+                            >
+                              {c.name}
+                            </button>
                           )}
                         </td>
                         <td className="text-xs text-base-content/60">{new Date(c.created_at).toLocaleDateString()}</td>
@@ -253,6 +259,7 @@ function ConceptsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean
 
 function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean }) {
   const token = useAuthStore((s) => s.token)!;
+  const navigate = useNavigate();
   const [data, setData] = useState<api.Paginated<api.ConceptEdgeView> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -417,13 +424,17 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
                         </tr>
                       ) : (
                         // Normal row
-                        <tr key={e.id} className="group">
+                        <tr
+                          key={e.id}
+                          className="group cursor-pointer hover:bg-base-200"
+                          onClick={() => navigate(`/spaces/${spaceId}/edges/${e.id}`)}
+                        >
                           <td className="font-medium">{e.source_name}</td>
                           <td className="text-base-content/60 italic">{e.relationship_name}</td>
                           <td className="font-medium">{e.target_name}</td>
                           <td className="text-xs text-base-content/60">{new Date(e.created_at).toLocaleDateString()}</td>
                           {canWrite && (
-                            <td>
+                            <td onClick={(ev) => ev.stopPropagation()}>
                               <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                 <button className="btn btn-ghost btn-xs" onClick={() => startEdit(e)} title="Edit"><Pencil size={13} /></button>
                                 <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(e.id)} title="Delete"><Trash2 size={13} /></button>
@@ -507,7 +518,7 @@ function ListsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   async function commitEdit(id: number) {
     if (!editName.trim()) return;
     try {
-      const updated = await api.updateList(token, spaceId, id, editName.trim());
+      const updated = await api.updateList(token, spaceId, id, { name: editName.trim() });
       setLists((prev) => prev.map((l) => l.id === id ? updated : l));
       setEditId(null);
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update list'); }

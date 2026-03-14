@@ -53,7 +53,7 @@ router.post('/actions/openai-concept-generation-tool-1', requireRole(), async (r
       res.status(422).json({ error: 'OpenAI returned no concepts for this prompt.' }); return;
     }
 
-    const list = await createList(spaceId, user.userId, listName.trim(), {
+    const list = await createList(spaceId, user.userId, listName.trim(), '', {
       llm: 'openai',
       model: 'gpt-4o-mini',
       prompt: prompt.trim(),
@@ -61,7 +61,7 @@ router.post('/actions/openai-concept-generation-tool-1', requireRole(), async (r
 
     await Promise.all(
       concepts.map(async ({ name, description }) => {
-        const concept = await createConcept(spaceId, user.userId, name, { description });
+        const concept = await createConcept(spaceId, user.userId, name, description || '');
         await addConceptToList(list.id, concept.id);
       }),
     );

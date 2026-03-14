@@ -5,6 +5,7 @@ export interface Concept {
   space_id: number;
   author_id: number | null;
   name: string;
+  description: string;
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -18,6 +19,7 @@ export interface ConceptEdgeView {
   relationship_name: string;
   target_id: number;
   target_name: string;
+  description: string;
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -33,7 +35,7 @@ const VALID_SORT_COLS: Record<string, string> = {
 };
 
 const EDGE_VIEW_SELECT = `
-  SELECT ce.id, ce.author_id, ce.meta, ce.created_at,
+  SELECT ce.id, ce.author_id, ce.description, ce.meta, ce.created_at,
          ce.source_id,       cs.name AS source_name,
          ce.relationship_id, cr.name AS relationship_name,
          ce.target_id,       ct.name AS target_name
@@ -74,25 +76,26 @@ export async function getConceptById(id: number, spaceId: number): Promise<Conce
 }
 
 export async function createConcept(
-  spaceId: number, authorId: number, name: string, meta: Record<string, unknown> = {},
+  spaceId: number, authorId: number, name: string, description = '', meta: Record<string, unknown> = {},
 ): Promise<Concept> {
   const { rows: [c] } = await db.query<Concept>(
-    'INSERT INTO concepts (space_id, author_id, name, meta) VALUES ($1, $2, $3, $4) RETURNING *',
-    [spaceId, authorId, name, JSON.stringify(meta)],
+    'INSERT INTO concepts (space_id, author_id, name, description, meta) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+    [spaceId, authorId, name, description, JSON.stringify(meta)],
   );
   return c;
 }
 
 export async function updateConcept(
-  id: number, spaceId: number, updates: { name?: string; meta?: Record<string, unknown> },
+  id: number, spaceId: number, updates: { name?: string; description?: string; meta?: Record<string, unknown> },
 ): Promise<Concept | null> {
   const { rows: [c] } = await db.query<Concept>(
     `UPDATE concepts
-     SET name = COALESCE($1, name),
-         meta = COALESCE($2, meta)
-     WHERE id = $3 AND space_id = $4
+     SET name        = COALESCE($1, name),
+         description = COALESCE($2, description),
+         meta        = COALESCE($3, meta)
+     WHERE id = $4 AND space_id = $5
      RETURNING *`,
-    [updates.name ?? null, updates.meta ? JSON.stringify(updates.meta) : null, id, spaceId],
+    [updates.name ?? null, updates.description ?? null, updates.meta ? JSON.stringify(updates.meta) : null, id, spaceId],
   );
   return c ?? null;
 }
@@ -117,18 +120,26 @@ export async function listEdges(
   return { items: rows, total: Number(count) };
 }
 
+export async function getEdgeById(id: number, spaceId: number): Promise<ConceptEdgeView | null> {
+  const { rows } = await db.query<ConceptEdgeView>(
+    `${EDGE_VIEW_SELECT} WHERE ce.id = $1 AND ce.space_id = $2`, [id, spaceId],
+  );
+  return rows[0] ?? null;
+}
+
 export async function createEdge(
   spaceId: number,
   authorId: number,
   sourceId: number,
   relationshipId: number,
   targetId: number,
+  description = '',
   meta: Record<string, unknown> = {},
 ): Promise<ConceptEdgeView> {
   const { rows: [{ id }] } = await db.query<{ id: number }>(
-    `INSERT INTO concept_edges (space_id, author_id, source_id, relationship_id, target_id, meta)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [spaceId, authorId, sourceId, relationshipId, targetId, JSON.stringify(meta)],
+    `INSERT INTO concept_edges (space_id, author_id, source_id, relationship_id, target_id, description, meta)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [spaceId, authorId, sourceId, relationshipId, targetId, description, JSON.stringify(meta)],
   );
   const { rows: [view] } = await db.query<ConceptEdgeView>(
     `${EDGE_VIEW_SELECT} WHERE ce.id = $1`, [id],
@@ -139,16 +150,17 @@ export async function createEdge(
 export async function updateEdge(
   id: number,
   spaceId: number,
-  updates: { sourceId?: number; relationshipId?: number; targetId?: number },
+  updates: { sourceId?: number; relationshipId?: number; targetId?: number; description?: string },
 ): Promise<ConceptEdgeView | null> {
   const { rows: [edge] } = await db.query<{ id: number }>(
     `UPDATE concept_edges
      SET source_id       = COALESCE($1, source_id),
          relationship_id = COALESCE($2, relationship_id),
-         target_id       = COALESCE($3, target_id)
-     WHERE id = $4 AND space_id = $5
+         target_id       = COALESCE($3, target_id),
+         description     = COALESCE($4, description)
+     WHERE id = $5 AND space_id = $6
      RETURNING id`,
-    [updates.sourceId ?? null, updates.relationshipId ?? null, updates.targetId ?? null, id, spaceId],
+    [updates.sourceId ?? null, updates.relationshipId ?? null, updates.targetId ?? null, updates.description ?? null, id, spaceId],
   );
   if (!edge) return null;
   const { rows: [view] } = await db.query<ConceptEdgeView>(

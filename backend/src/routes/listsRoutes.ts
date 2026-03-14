@@ -60,9 +60,12 @@ router.get('/spaces/:spaceId/lists/:listId', requireRole(), async (req: Request,
 
 /** PUT /api/spaces/:spaceId/lists/:listId */
 router.put('/spaces/:spaceId/lists/:listId', requireRole(), async (req: Request, res: Response): Promise<void> => {
-  const { name } = req.body;
-  if (!name || typeof name !== 'string' || !name.trim()) {
-    res.status(400).json({ error: 'name is required' }); return;
+  const { name, description } = req.body;
+  if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+    res.status(400).json({ error: 'name must be a non-empty string' }); return;
+  }
+  if (name === undefined && description === undefined) {
+    res.status(400).json({ error: 'At least one of name, description is required' }); return;
   }
   try {
     const { spaceId, access } = await spaceAccess(req, res);
@@ -70,7 +73,10 @@ router.put('/spaces/:spaceId/lists/:listId', requireRole(), async (req: Request,
     if (!access.canWrite) { res.status(403).json({ error: 'Forbidden' }); return; }
     const list = await repo.getListInSpace(Number(req.params.listId), spaceId);
     if (!list) { res.status(404).json({ error: 'List not found' }); return; }
-    const updated = await repo.updateList(list.id, name.trim());
+    const updated = await repo.updateList(list.id, {
+      name: name !== undefined ? name.trim() : undefined,
+      description: description !== undefined ? String(description) : undefined,
+    });
     res.json(updated);
   } catch (err) { handleError(res, err); }
 });

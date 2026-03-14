@@ -7,6 +7,8 @@ import AdminUsersPage from './components/AdminUsersPage';
 import SpacesPage from './components/SpacesPage';
 import SpaceDetailPage from './components/SpaceDetailPage';
 import ListEditPage from './components/ListEditPage';
+import ConceptEditPage from './components/ConceptEditPage';
+import EdgeEditPage from './components/EdgeEditPage';
 import { UserRole } from './enums';
 
 function RequireRole({ role, children }: { role: UserRole; children: React.ReactNode }) {
@@ -31,6 +33,8 @@ export default function App() {
         <Route path="/spaces" element={<RequireAuth><SpacesPage /></RequireAuth>} />
         <Route path="/spaces/:spaceId" element={<RequireAuth><SpaceDetailPage /></RequireAuth>} />
         <Route path="/spaces/:spaceId/lists/:listId" element={<RequireAuth><ListEditPage /></RequireAuth>} />
+        <Route path="/spaces/:spaceId/concepts/:conceptId" element={<RequireAuth><ConceptEditPage /></RequireAuth>} />
+        <Route path="/spaces/:spaceId/edges/:edgeId" element={<RequireAuth><EdgeEditPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/admin/users" element={<RequireRole role={UserRole.Root}><AdminUsersPage /></RequireRole>} />
         <Route path="/admin/users/:userId" element={<RequireRole role={UserRole.Root}><AccountPage /></RequireRole>} />

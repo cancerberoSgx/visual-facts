@@ -210,6 +210,7 @@ export interface Concept {
   space_id: number;
   author_id: number | null;
   name: string;
+  description: string;
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -223,6 +224,7 @@ export interface ConceptEdgeView {
   relationship_name: string;
   target_id: number;
   target_name: string;
+  description: string;
   meta: Record<string, unknown>;
   created_at: string;
 }
@@ -247,7 +249,11 @@ export function createConcept(token: string, spaceId: number, name: string) {
   });
 }
 
-export function updateConcept(token: string, spaceId: number, conceptId: number, updates: { name?: string; meta?: Record<string, unknown> }) {
+export function getConcept(token: string, spaceId: number, conceptId: number) {
+  return request<Concept>(`/spaces/${spaceId}/concepts/${conceptId}`, { headers: authHeaders(token) });
+}
+
+export function updateConcept(token: string, spaceId: number, conceptId: number, updates: { name?: string; description?: string; meta?: Record<string, unknown> }) {
   return request<Concept>(`/spaces/${spaceId}/concepts/${conceptId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
@@ -283,11 +289,15 @@ export function createEdge(
   });
 }
 
+export function getEdge(token: string, spaceId: number, edgeId: number) {
+  return request<ConceptEdgeView>(`/spaces/${spaceId}/edges/${edgeId}`, { headers: authHeaders(token) });
+}
+
 export function updateEdge(
   token: string,
   spaceId: number,
   edgeId: number,
-  updates: { source_id?: number; relationship_id?: number; target_id?: number },
+  updates: { source_id?: number; relationship_id?: number; target_id?: number; description?: string },
 ) {
   return request<ConceptEdgeView>(`/spaces/${spaceId}/edges/${edgeId}`, {
     method: 'PUT',
@@ -310,6 +320,7 @@ export function deleteEdge(token: string, spaceId: number, edgeId: number) {
 export interface List {
   id: number;
   name: string;
+  description: string;
   author_id: number | null;
   created_at: string;
 }
@@ -330,11 +341,11 @@ export function getList(token: string, spaceId: number, listId: number) {
   return request<List>(`/spaces/${spaceId}/lists/${listId}`, { headers: authHeaders(token) });
 }
 
-export function updateList(token: string, spaceId: number, listId: number, name: string) {
+export function updateList(token: string, spaceId: number, listId: number, updates: { name?: string; description?: string }) {
   return request<List>(`/spaces/${spaceId}/lists/${listId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(updates),
   });
 }
 
