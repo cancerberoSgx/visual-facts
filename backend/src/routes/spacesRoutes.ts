@@ -18,12 +18,34 @@ function handleError(res: Response, err: unknown): void {
   }
 }
 
+const VALID_VISIBILITY = ['public', 'private'];
+
 /** GET /api/spaces — list spaces the current user belongs to */
 router.get('/spaces', requireRole(), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user;
   try {
-    const spaces = await spacesRepo.getSpacesForUser(user.userId, user.role === UserRole.Root);
-    res.json(spaces);
+    res.json(await spacesRepo.getSpacesForUser(user.userId, user.role === UserRole.Root));
+  } catch (err) { handleError(res, err); }
+});
+
+/** GET /api/spaces/public — search public spaces (any authenticated user) */
+router.get('/spaces/public', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const q = String(req.query.q ?? '');
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const offset = Math.max(Number(req.query.offset) || 0, 0);
+  try {
+    res.json(await spacesRepo.searchPublicSpaces(q, limit, offset));
+  } catch (err) { handleError(res, err); }
+});
+
+/** GET /api/spaces/:spaceId — get space detail; accessible if public or member */
+router.get('/spaces/:spaceId', requireRole(), async (req: Request, res: Response): Promise<void> => {
+  const user = (req as AuthRequest).user;
+  const spaceId = Number(req.params.spaceId);
+  try {
+    const detail = await spacesRepo.getSpaceDetail(spaceId, user.userId, user.role === UserRole.Root);
+    if (!detail) { res.status(404).json({ error: 'Space not found' }); return; }
+    res.json(detail);
   } catch (err) { handleError(res, err); }
 });
 
@@ -41,20 +63,33 @@ router.post('/spaces', requireRole(), async (req: Request, res: Response): Promi
   } catch (err) { handleError(res, err); }
 });
 
-/** PUT /api/spaces/:spaceId — rename a space (owner only) */
+/** PUT /api/spaces/:spaceId — update name and/or visibility (owner only) */
 router.put('/spaces/:spaceId', requireRole(), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user;
   const spaceId = Number(req.params.spaceId);
-  const { name } = req.body;
-  if (!name || typeof name !== 'string' || !name.trim()) {
-    res.status(400).json({ error: 'name is required' });
+  const { name, visibility } = req.body;
+
+  if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+    res.status(400).json({ error: 'name must be a non-empty string' });
     return;
   }
+  if (visibility !== undefined && !VALID_VISIBILITY.includes(visibility)) {
+    res.status(400).json({ error: 'visibility must be public or private' });
+    return;
+  }
+  if (name === undefined && visibility === undefined) {
+    res.status(400).json({ error: 'name or visibility is required' });
+    return;
+  }
+
   try {
     const mode = await spacesRepo.getUserSpaceMode(user.userId, spaceId, user.role === UserRole.Root);
     if (!mode) { res.status(404).json({ error: 'Space not found' }); return; }
     if (mode !== 'owner') { res.status(403).json({ error: 'Forbidden' }); return; }
-    const space = await spacesRepo.updateSpace(spaceId, name.trim());
+    const space = await spacesRepo.updateSpace(spaceId, {
+      name: name ? name.trim() : undefined,
+      visibility,
+    });
     res.json(space);
   } catch (err) { handleError(res, err); }
 });

@@ -108,8 +108,25 @@ export function adminSetUserRole(token: string, userId: number, role: string) {
 export interface Space {
   id: number;
   name: string;
+  visibility: string;
   created_at: string;
   mode: string;
+}
+
+export interface SpaceDetail {
+  id: number;
+  name: string;
+  visibility: string;
+  created_at: string;
+  mode: string | null;
+}
+
+export interface PublicSpace {
+  id: number;
+  name: string;
+  visibility: string;
+  created_at: string;
+  owner_email: string | null;
 }
 
 export interface SpaceUser {
@@ -122,6 +139,15 @@ export function getSpaces(token: string) {
   return request<Space[]>('/spaces', { headers: authHeaders(token) });
 }
 
+export function getSpaceDetail(token: string, spaceId: number) {
+  return request<SpaceDetail>(`/spaces/${spaceId}`, { headers: authHeaders(token) });
+}
+
+export function searchPublicSpaces(token: string, q: string) {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+  return request<PublicSpace[]>(`/spaces/public${qs}`, { headers: authHeaders(token) });
+}
+
 export function createSpace(token: string, name: string) {
   return request<Space>('/spaces', {
     method: 'POST',
@@ -130,11 +156,11 @@ export function createSpace(token: string, name: string) {
   });
 }
 
-export function updateSpace(token: string, spaceId: number, name: string) {
+export function updateSpace(token: string, spaceId: number, updates: { name?: string; visibility?: string }) {
   return request<Space>(`/spaces/${spaceId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(updates),
   });
 }
 
