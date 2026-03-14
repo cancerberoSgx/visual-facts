@@ -76,7 +76,13 @@ The scaffold is complete and compiles cleanly. Here's what was created:
   └───────────────────────────────────┴───────────────────────────────────────────────────────┘
 
 
-# prompt wip
+
+# future 
+
+
+
+# initial model prompt wip
+
 application model and use cases
 
 context

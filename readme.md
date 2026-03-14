@@ -1,3 +1,11 @@
+# instructions
+
+cd backend; docker compose up; npm run dev
+cd frontend; npm run dev
+
+
+
+# initial ideas: 
 
 proyecto ia
 
