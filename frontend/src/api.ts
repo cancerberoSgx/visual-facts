@@ -117,6 +117,7 @@ export function adminSetUserRole(token: string, userId: number, role: string) {
 export interface Space {
   id: number;
   name: string;
+  description: string;
   visibility: string;
   created_at: string;
   mode: string;
@@ -125,6 +126,7 @@ export interface Space {
 export interface SpaceDetail {
   id: number;
   name: string;
+  description: string;
   visibility: string;
   created_at: string;
   mode: string | null;
@@ -133,6 +135,7 @@ export interface SpaceDetail {
 export interface PublicSpace {
   id: number;
   name: string;
+  description: string;
   visibility: string;
   created_at: string;
   owner_email: string | null;
@@ -165,7 +168,7 @@ export function createSpace(token: string, name: string) {
   });
 }
 
-export function updateSpace(token: string, spaceId: number, updates: { name?: string; visibility?: string }) {
+export function updateSpace(token: string, spaceId: number, updates: { name?: string; description?: string; visibility?: string }) {
   return request<Space>(`/spaces/${spaceId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },

@@ -63,11 +63,11 @@ router.post('/spaces', requireRole(), async (req: Request, res: Response): Promi
   } catch (err) { handleError(res, err); }
 });
 
-/** PUT /api/spaces/:spaceId — update name and/or visibility (owner only) */
+/** PUT /api/spaces/:spaceId — update name, description and/or visibility (owner only) */
 router.put('/spaces/:spaceId', requireRole(), async (req: Request, res: Response): Promise<void> => {
   const user = (req as AuthRequest).user;
   const spaceId = Number(req.params.spaceId);
-  const { name, visibility } = req.body;
+  const { name, description, visibility } = req.body;
 
   if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
     res.status(400).json({ error: 'name must be a non-empty string' });
@@ -77,8 +77,8 @@ router.put('/spaces/:spaceId', requireRole(), async (req: Request, res: Response
     res.status(400).json({ error: 'visibility must be public or private' });
     return;
   }
-  if (name === undefined && visibility === undefined) {
-    res.status(400).json({ error: 'name or visibility is required' });
+  if (name === undefined && description === undefined && visibility === undefined) {
+    res.status(400).json({ error: 'At least one of name, description, visibility is required' });
     return;
   }
 
@@ -87,7 +87,8 @@ router.put('/spaces/:spaceId', requireRole(), async (req: Request, res: Response
     if (!mode) { res.status(404).json({ error: 'Space not found' }); return; }
     if (mode !== 'owner') { res.status(403).json({ error: 'Forbidden' }); return; }
     const space = await spacesRepo.updateSpace(spaceId, {
-      name: name ? name.trim() : undefined,
+      name: name !== undefined ? name.trim() : undefined,
+      description: description !== undefined ? String(description) : undefined,
       visibility,
     });
     res.json(space);

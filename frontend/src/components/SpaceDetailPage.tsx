@@ -667,6 +667,10 @@ export default function SpaceDetailPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('concepts');
 
+  const [editingName, setEditingName] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [editDesc, setEditDesc] = useState('');
 
   useEffect(() => {
     api.getSpaceDetail(token, Number(spaceId))
@@ -674,6 +678,24 @@ export default function SpaceDetailPage() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load space'))
       .finally(() => setLoading(false));
   }, [spaceId]);
+
+  async function commitNameEdit() {
+    if (!editName.trim() || !space) return;
+    try {
+      const updated = await api.updateSpace(token, Number(spaceId), { name: editName.trim() });
+      setSpace((s) => s ? { ...s, name: updated.name } : s);
+      setEditingName(false);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update name'); }
+  }
+
+  async function commitDescEdit() {
+    if (!space) return;
+    try {
+      const updated = await api.updateSpace(token, Number(spaceId), { description: editDesc });
+      setSpace((s) => s ? { ...s, description: updated.description } : s);
+      setEditingDesc(false);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update description'); }
+  }
 
   if (loading) {
     return <div className="flex items-center justify-center min-h-screen"><span className="loading loading-spinner loading-md" /></div>;
@@ -695,15 +717,78 @@ export default function SpaceDetailPage() {
     <div className="max-w-4xl mx-auto p-6">
       <Link to="/spaces" className="btn btn-ghost btn-sm gap-1 mb-4 -ml-2"><ChevronLeft size={16} /> Spaces</Link>
 
-      <div className="flex items-center gap-3 mb-6">
-        <h1 className="text-2xl font-bold flex-1">{space.name}</h1>
-        {space.visibility === 'public'
-          ? <span className="flex items-center gap-1 text-sm text-success"><Globe size={15} /> public</span>
-          : <span className="flex items-center gap-1 text-sm text-base-content/40"><Lock size={15} /> private</span>
-        }
-        {space.mode && (
-          <span className={`badge badge-sm ${isOwner ? 'badge-primary' : 'badge-ghost'}`}>{space.mode}</span>
-        )}
+      <div className="flex flex-col gap-2 mb-6">
+        <div className="flex items-center gap-3">
+          {editingName ? (
+            <div className="flex gap-2 items-center flex-1">
+              <input
+                autoFocus
+                className="input input-bordered input-md flex-1 text-2xl font-bold"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitNameEdit();
+                  if (e.key === 'Escape') setEditingName(false);
+                }}
+              />
+              <button className="btn btn-success btn-sm" onClick={commitNameEdit}><Check size={14} /></button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditingName(false)}><X size={14} /></button>
+            </div>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold flex-1">{space.name}</h1>
+              {isOwner && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => { setEditName(space.name); setEditingName(true); }}
+                  title="Edit name"
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
+            </>
+          )}
+          {space.visibility === 'public'
+            ? <span className="flex items-center gap-1 text-sm text-success"><Globe size={15} /> public</span>
+            : <span className="flex items-center gap-1 text-sm text-base-content/40"><Lock size={15} /> private</span>
+          }
+          {space.mode && (
+            <span className={`badge badge-sm ${isOwner ? 'badge-primary' : 'badge-ghost'}`}>{space.mode}</span>
+          )}
+        </div>
+        <div className="flex items-start gap-2">
+          {editingDesc ? (
+            <div className="flex gap-2 items-start flex-1">
+              <textarea
+                autoFocus
+                className="textarea textarea-bordered textarea-sm flex-1"
+                rows={3}
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setEditingDesc(false); }}
+              />
+              <div className="flex flex-col gap-1">
+                <button className="btn btn-success btn-sm" onClick={commitDescEdit}><Check size={14} /></button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setEditingDesc(false)}><X size={14} /></button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="flex-1 text-sm text-base-content/70 whitespace-pre-wrap">
+                {space.description || (isOwner ? <span className="italic text-base-content/40">No description — click to add</span> : '')}
+              </p>
+              {isOwner && (
+                <button
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => { setEditDesc(space.description); setEditingDesc(true); }}
+                  title="Edit description"
+                >
+                  <Pencil size={13} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       <div className="tabs tabs-bordered mb-6">
