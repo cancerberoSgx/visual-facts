@@ -295,3 +295,89 @@ export function deleteEdge(token: string, spaceId: number, edgeId: number) {
     if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
   });
 }
+
+// ── Lists ─────────────────────────────────────────────────────────────────────
+
+export interface List {
+  id: number;
+  name: string;
+  author_id: number | null;
+  created_at: string;
+}
+
+export function getLists(token: string, spaceId: number) {
+  return request<List[]>(`/spaces/${spaceId}/lists`, { headers: authHeaders(token) });
+}
+
+export function createList(token: string, spaceId: number, name: string) {
+  return request<List>(`/spaces/${spaceId}/lists`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function getList(token: string, spaceId: number, listId: number) {
+  return request<List>(`/spaces/${spaceId}/lists/${listId}`, { headers: authHeaders(token) });
+}
+
+export function updateList(token: string, spaceId: number, listId: number, name: string) {
+  return request<List>(`/spaces/${spaceId}/lists/${listId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function deleteList(token: string, spaceId: number, listId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/lists/${listId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+export function getListConcepts(token: string, spaceId: number, listId: number) {
+  return request<Concept[]>(`/spaces/${spaceId}/lists/${listId}/concepts`, { headers: authHeaders(token) });
+}
+
+export function addConceptToList(token: string, spaceId: number, listId: number, conceptId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/lists/${listId}/concepts/${conceptId}`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+export function removeConceptFromList(token: string, spaceId: number, listId: number, conceptId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/lists/${listId}/concepts/${conceptId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+export function getListEdges(token: string, spaceId: number, listId: number) {
+  return request<ConceptEdgeView[]>(`/spaces/${spaceId}/lists/${listId}/edges`, { headers: authHeaders(token) });
+}
+
+export function addEdgeToList(token: string, spaceId: number, listId: number, edgeId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/lists/${listId}/edges/${edgeId}`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}
+
+export function removeEdgeFromList(token: string, spaceId: number, listId: number, edgeId: number) {
+  return fetch(`${BASE}/spaces/${spaceId}/lists/${listId}/edges/${edgeId}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  }).then((res) => {
+    if (!res.ok) return res.json().then((d: { error?: string }) => { throw new Error(d.error || 'Request failed'); });
+  });
+}

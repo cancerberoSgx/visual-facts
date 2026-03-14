@@ -1,85 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, Globe, Lock, Trash2, Plus, X, Pencil, Check } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ChevronLeft, Globe, Lock, Trash2, Plus, X, Pencil, Check, List } from 'lucide-react';
 import { useAuthStore } from '../store';
 import * as api from '../api';
 import Pagination from './Pagination';
+import ConceptPicker from './ConceptPicker';
 
 const LIMIT = 20;
-
-// ── ConceptPicker ─────────────────────────────────────────────────────────────
-// A select + inline "create new" toggle used inside the edge form.
-
-interface ConceptPickerProps {
-  token: string;
-  spaceId: number;
-  concepts: api.Concept[];
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  createType: 'node' | 'relationship';
-  onCreated: (c: api.Concept) => void;
-}
-
-function ConceptPicker({ token, spaceId, concepts, value, onChange, placeholder, createType, onCreated }: ConceptPickerProps) {
-  const [creating, setCreating] = useState(false);
-  const [name, setName] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => { if (creating) inputRef.current?.focus(); }, [creating]);
-
-  async function handleCreate() {
-    if (!name.trim()) return;
-    try {
-      const c = await api.createConcept(token, spaceId, name.trim(), createType);
-      onCreated(c);
-      onChange(String(c.id));
-      setCreating(false);
-      setName('');
-    } catch { /* surfaced by parent */ }
-  }
-
-  if (creating) {
-    return (
-      <div className="flex gap-1 items-center flex-1 min-w-32">
-        <input
-          ref={inputRef}
-          className="input input-bordered input-xs flex-1"
-          placeholder={`New ${createType}…`}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); handleCreate(); }
-            if (e.key === 'Escape') { setCreating(false); setName(''); }
-          }}
-        />
-        <button type="button" className="btn btn-xs btn-success" onClick={handleCreate}><Check size={12} /></button>
-        <button type="button" className="btn btn-xs btn-ghost" onClick={() => { setCreating(false); setName(''); }}><X size={12} /></button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex gap-1 items-center flex-1 min-w-32">
-      <select
-        className="select select-bordered select-sm flex-1"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      </select>
-      <button
-        type="button"
-        className="btn btn-ghost btn-xs"
-        title={`New ${createType}`}
-        onClick={() => setCreating(true)}
-      >
-        <Plus size={13} />
-      </button>
-    </div>
-  );
-}
 
 // ── Members panel ─────────────────────────────────────────────────────────────
 
@@ -412,17 +339,17 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
             <ConceptPicker
               token={token} spaceId={spaceId}
               concepts={concepts} value={addSrc} onChange={setAddSrc}
-              placeholder="Source…" createType="node" onCreated={appendConcept}
+              placeholder="Source…"onCreated={appendConcept}
             />
             <ConceptPicker
               token={token} spaceId={spaceId}
               concepts={concepts} value={addRel} onChange={setAddRel}
-              placeholder="Relationship…" createType="node" onCreated={appendConcept}
+              placeholder="Relationship…"onCreated={appendConcept}
             />
             <ConceptPicker
               token={token} spaceId={spaceId}
               concepts={concepts} value={addTgt} onChange={setAddTgt}
-              placeholder="Target…" createType="node" onCreated={appendConcept}
+              placeholder="Target…"onCreated={appendConcept}
             />
             <button
               type="submit"
@@ -469,17 +396,17 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
                                 concepts={concepts} value={editSrc} onChange={setEditSrc}
-                                placeholder="Source…" createType="node" onCreated={appendConcept}
+                                placeholder="Source…"onCreated={appendConcept}
                               />
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
                                 concepts={concepts} value={editRel} onChange={setEditRel}
-                                placeholder="Relationship…" createType="node" onCreated={appendConcept}
+                                placeholder="Relationship…"onCreated={appendConcept}
                               />
                               <ConceptPicker
                                 token={token} spaceId={spaceId}
                                 concepts={concepts} value={editTgt} onChange={setEditTgt}
-                                placeholder="Target…" createType="node" onCreated={appendConcept}
+                                placeholder="Target…"onCreated={appendConcept}
                               />
                               <div className="flex gap-1">
                                 <button className="btn btn-success btn-sm" onClick={() => commitEdit(e.id)} disabled={!editSrc || !editRel || !editTgt}><Check size={14} /> Save</button>
@@ -518,9 +445,124 @@ function EdgesTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean })
   );
 }
 
+// ── Lists tab ─────────────────────────────────────────────────────────────────
+
+function ListsTab({ spaceId, canWrite }: { spaceId: number; canWrite: boolean }) {
+  const token = useAuthStore((s) => s.token)!;
+  const navigate = useNavigate();
+  const [lists, setLists] = useState<api.List[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [newName, setNewName] = useState('');
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+
+  useEffect(() => {
+    api.getLists(token, spaceId)
+      .then(setLists)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Failed to load lists'))
+      .finally(() => setLoading(false));
+  }, [spaceId]);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    try {
+      const list = await api.createList(token, spaceId, newName.trim());
+      setLists((prev) => [list, ...prev]);
+      setNewName('');
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to create list'); }
+  }
+
+  async function handleDelete(id: number) {
+    try {
+      await api.deleteList(token, spaceId, id);
+      setLists((prev) => prev.filter((l) => l.id !== id));
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to delete list'); }
+  }
+
+  async function commitEdit(id: number) {
+    if (!editName.trim()) return;
+    try {
+      const updated = await api.updateList(token, spaceId, id, editName.trim());
+      setLists((prev) => prev.map((l) => l.id === id ? updated : l));
+      setEditId(null);
+    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to update list'); }
+  }
+
+  if (loading) return <div className="flex justify-center py-8"><span className="loading loading-spinner loading-md" /></div>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {canWrite && (
+        <form onSubmit={handleCreate} className="flex gap-2 items-center">
+          <input
+            className="input input-bordered input-sm flex-1"
+            placeholder="New list name…"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary btn-sm gap-1"><Plus size={15} /> Add</button>
+        </form>
+      )}
+
+      {error && <div className="alert alert-error flex justify-between"><span>{error}</span><button onClick={() => setError('')}><X size={14} /></button></div>}
+
+      <div className="overflow-x-auto rounded-lg shadow">
+        <table className="table table-zebra bg-base-100 w-full">
+          <thead><tr><th>Name</th><th>Created</th>{canWrite && <th></th>}</tr></thead>
+          <tbody>
+            {lists.length === 0
+              ? <tr><td colSpan={3} className="text-center text-base-content/50 py-6">No lists yet.</td></tr>
+              : lists.map((l) => (
+                <tr key={l.id} className="group">
+                  <td>
+                    {canWrite && editId === l.id ? (
+                      <div className="flex gap-1 items-center">
+                        <input
+                          autoFocus
+                          className="input input-bordered input-xs flex-1"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitEdit(l.id);
+                            if (e.key === 'Escape') setEditId(null);
+                          }}
+                        />
+                        <button className="btn btn-xs btn-success" onClick={() => commitEdit(l.id)}><Check size={12} /></button>
+                        <button className="btn btn-xs btn-ghost" onClick={() => setEditId(null)}><X size={12} /></button>
+                      </div>
+                    ) : (
+                      <button
+                        className="font-medium hover:underline text-left"
+                        onClick={() => navigate(`/spaces/${spaceId}/lists/${l.id}`)}
+                      >
+                        <span className="flex items-center gap-1"><List size={14} />{l.name}</span>
+                      </button>
+                    )}
+                  </td>
+                  <td className="text-xs text-base-content/60">{new Date(l.created_at).toLocaleDateString()}</td>
+                  {canWrite && (
+                    <td>
+                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button className="btn btn-ghost btn-xs" onClick={() => { setEditId(l.id); setEditName(l.name); }} title="Rename"><Pencil size={13} /></button>
+                        <button className="btn btn-ghost btn-xs text-error" onClick={() => handleDelete(l.id)} title="Delete"><Trash2 size={13} /></button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-type Tab = 'concepts' | 'edges' | 'members';
+type Tab = 'concepts' | 'edges' | 'lists' | 'members';
 
 export default function SpaceDetailPage() {
   const { spaceId } = useParams<{ spaceId: string }>();
@@ -529,6 +571,7 @@ export default function SpaceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('concepts');
+
 
   useEffect(() => {
     api.getSpaceDetail(token, Number(spaceId))
@@ -571,11 +614,13 @@ export default function SpaceDetailPage() {
       <div className="tabs tabs-bordered mb-6">
         <button className={`tab ${tab === 'concepts' ? 'tab-active' : ''}`} onClick={() => setTab('concepts')}>Concepts</button>
         <button className={`tab ${tab === 'edges' ? 'tab-active' : ''}`} onClick={() => setTab('edges')}>Edges</button>
+        <button className={`tab ${tab === 'lists' ? 'tab-active' : ''}`} onClick={() => setTab('lists')}>Lists</button>
         {isOwner && <button className={`tab ${tab === 'members' ? 'tab-active' : ''}`} onClick={() => setTab('members')}>Members</button>}
       </div>
 
       {tab === 'concepts' && <ConceptsTab spaceId={Number(spaceId)} canWrite={canWrite} />}
       {tab === 'edges'    && <EdgesTab    spaceId={Number(spaceId)} canWrite={canWrite} />}
+      {tab === 'lists'    && <ListsTab    spaceId={Number(spaceId)} canWrite={canWrite} />}
       {tab === 'members'  && isOwner && <MembersPanel spaceId={Number(spaceId)} />}
     </div>
   );
