@@ -173,7 +173,15 @@ openai or other llm services are used to intelligently generate list of concepts
   * there's an POST /action/$actionName endpoint , the body is the user's prompt entered
  * UI: The +add list button have the option of using the list-generation-tool openai-list, in that case opens a modal asking for the prompt, executes the tool. It executes POST /actions/openai-concept-generation-tool-1 
 
+# concepts and list description
 
+ * all concepts and relationship have a description column. Add it in db, endpoints and UI when editing a list
+ * UI: there's a concept edit view. User's can access it by clicking a concept both from spaces->concepts or spaces->list[0]->click-concept. From this view users can edit and view concepts names and descriptions. Only owner users can edit. 
+ * UI: there'a relation ship view which allows to view or edit (only owner user) a relationship. It shows / edits source concept, target concept, relationship concept, description
+ * lists also have a column description. There's a list edit screen that allows to view or edit (owner only) list name and description. This screen is shown when user clicks a list in the spaces->list list
+
+p2: 
+spaces have also a description, add db column, update endpoints and update UI so we can edit spaces description and name
 
 # choose graph visualization library (no code)
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Trash2, Pencil, ChevronRight, X, Globe, Lock, Search } from 'lucide-react';
 import { useAuthStore } from '../store';
 import * as api from '../api';
@@ -12,13 +12,12 @@ function VisibilityBadge({ visibility }: { visibility: string }) {
 
 function MySpaces() {
   const token = useAuthStore((s) => s.token)!;
+  const navigate = useNavigate();
   const [spaces, setSpaces] = useState<api.Space[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editName, setEditName] = useState('');
 
   useEffect(() => {
     api.getSpaces(token)
@@ -44,15 +43,6 @@ function MySpaces() {
       await api.deleteSpace(token, spaceId);
       setSpaces((prev) => prev.filter((s) => s.id !== spaceId));
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to delete space'); }
-  }
-
-  async function handleRename(spaceId: number) {
-    if (!editName.trim()) return;
-    try {
-      const updated = await api.updateSpace(token, spaceId, { name: editName.trim() });
-      setSpaces((prev) => prev.map((s) => s.id === spaceId ? { ...s, name: updated.name } : s));
-      setEditingId(null);
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to rename space'); }
   }
 
   async function handleToggleVisibility(space: api.Space) {
@@ -108,64 +98,45 @@ function MySpaces() {
           return (
             <div key={space.id} className="card bg-base-100 border border-base-300 shadow-sm">
               <div className="p-4 flex items-center gap-2">
-                {editingId === space.id ? (
-                  <div className="flex gap-2 flex-1 items-center">
-                    <input
-                      autoFocus
-                      className="input input-bordered input-sm flex-1"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleRename(space.id);
-                        if (e.key === 'Escape') setEditingId(null);
-                      }}
-                    />
-                    <button className="btn btn-primary btn-sm" onClick={() => handleRename(space.id)}>Save</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
-                  </div>
-                ) : (
+                <Link to={`/spaces/${space.id}`} className="flex-1 font-semibold hover:text-primary transition-colors">
+                  {space.name}
+                </Link>
+
+                <VisibilityBadge visibility={space.visibility} />
+
+                <span className={`badge badge-sm ${isOwner ? 'badge-primary' : 'badge-ghost'}`}>
+                  {space.mode}
+                </span>
+
+                {isOwner && (
                   <>
-                    <Link to={`/spaces/${space.id}`} className="flex-1 font-semibold hover:text-primary transition-colors">
-                      {space.name}
-                    </Link>
-
-                    <VisibilityBadge visibility={space.visibility} />
-
-                    <span className={`badge badge-sm ${isOwner ? 'badge-primary' : 'badge-ghost'}`}>
-                      {space.mode}
-                    </span>
-
-                    {isOwner && (
-                      <>
-                        <button
-                          className="btn btn-ghost btn-xs"
-                          title={space.visibility === 'public' ? 'Make private' : 'Make public'}
-                          onClick={() => handleToggleVisibility(space)}
-                        >
-                          {space.visibility === 'public' ? <Lock size={14} /> : <Globe size={14} />}
-                        </button>
-                        <button
-                          className="btn btn-ghost btn-xs"
-                          title="Rename"
-                          onClick={() => { setEditingId(space.id); setEditName(space.name); }}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          className="btn btn-ghost btn-xs text-error"
-                          title="Delete"
-                          onClick={() => handleDelete(space.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </>
-                    )}
-
-                    <Link to={`/spaces/${space.id}`} className="btn btn-ghost btn-xs">
-                      <ChevronRight size={16} />
-                    </Link>
+                    <button
+                      className="btn btn-ghost btn-xs"
+                      title={space.visibility === 'public' ? 'Make private' : 'Make public'}
+                      onClick={() => handleToggleVisibility(space)}
+                    >
+                      {space.visibility === 'public' ? <Lock size={14} /> : <Globe size={14} />}
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-xs"
+                      title="Edit"
+                      onClick={() => navigate(`/spaces/${space.id}`)}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-xs text-error"
+                      title="Delete"
+                      onClick={() => handleDelete(space.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </>
                 )}
+
+                <Link to={`/spaces/${space.id}`} className="btn btn-ghost btn-xs">
+                  <ChevronRight size={16} />
+                </Link>
               </div>
             </div>
           );
